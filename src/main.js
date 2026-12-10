@@ -253,11 +253,27 @@ function heroVideo(host) {
   v.setAttribute('playsinline', '');
   v.setAttribute('aria-hidden', 'true');
   v.poster = '/fly/cascade-house/intro-first.jpg';
-  v.src = `/fly/cascade-house/intro-${innerWidth < 900 ? 'sd' : 'hd'}.mp4`;
+  // full HD everywhere except small phones
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
+  v.src = `/fly/cascade-house/intro-${phone ? 'sd' : 'hd'}.mp4`;
   host.querySelector('.hero-scrim').before(v);
   host.classList.add('has-vid');
   // the hero stays pinned while the video plays; the chooser can only slide in after it
   host.insertAdjacentHTML('afterend', '<div class="hero-hold" aria-hidden="true"></div>');
+  // the hero holds still for a few seconds after the page opens, then scrolling is free
+  if (scrollY < 5 && !location.hash.startsWith('#/')) {
+    const until = performance.now() + 3500;
+    const ac = new AbortController();
+    const stop = (e) => {
+      if (performance.now() > until) return ac.abort();
+      if (e.type === 'keydown' && !['ArrowDown', 'PageDown', ' ', 'End', 'ArrowUp', 'PageUp', 'Home'].includes(e.key)) return;
+      if (e.type === 'keydown' && e.target.closest?.('input, textarea, select')) return;
+      e.preventDefault();
+    };
+    const o = { passive: false, signal: ac.signal };
+    ['wheel', 'touchmove', 'keydown'].forEach((t) => addEventListener(t, stop, o));
+    setTimeout(() => ac.abort(), 3600);
+  }
   let cur = 0;
   const tick = () => {
     requestAnimationFrame(tick);
