@@ -78,7 +78,16 @@ async function sendCode(phone) {
   }
   const { A, auth } = await FB();
   captcha ||= new A.RecaptchaVerifier(auth, 'authCaptcha', { size: 'invisible' });
-  pending = auth.currentUser ? await A.linkWithPhoneNumber(auth.currentUser, phone, captcha) : await A.signInWithPhoneNumber(auth, phone, captcha);
+  try {
+    pending = auth.currentUser ? await A.linkWithPhoneNumber(auth.currentUser, phone, captcha) : await A.signInWithPhoneNumber(auth, phone, captcha);
+  } catch (e) {
+    // a used reCAPTCHA cannot be reused: drop it so the next try starts clean
+    try { captcha.clear(); } catch {}
+    captcha = null;
+    const box = document.getElementById('authCaptcha');
+    if (box) box.innerHTML = '';
+    throw e;
+  }
   pending.phone = phone;
   return null;
 }
@@ -104,8 +113,10 @@ function errText(e) {
   if (/invalid-verification-code|code-expired/.test(c)) return t('err.code');
   if (/too-many-requests|quota/.test(c)) return t('err.tooMany');
   if (/operation-not-allowed/.test(c)) return t('err.sms');
+  if (/billing-not-enabled/.test(c)) return t('err.sms');
   console.warn(e);
-  return t('err.generic');
+  // show the short Firebase code, so a failed sign-in can be reported exactly
+  return t('err.generic') + (c ? ` (${c.replace('auth/', '')})` : '');
 }
 
 // ---------------------------------------------------------------- listings store
