@@ -337,7 +337,14 @@ export const HERO_LISTING = 'chorvoq-cascade-house';
 //   Left empty, sign-in runs as a clearly marked demo that keeps everything in this browser.
 // payme / click: your merchant ids from the Payme and Click business cabinets (public ids, not secret keys).
 export const ACCOUNT = {
-  firebase: { apiKey: '', authDomain: '', projectId: '', storageBucket: '', appId: '' },
+  firebase: {
+    apiKey: 'AIzaSyDkMLwkG9XupTFVV2ZqCO6pHuYcBH6289Q',
+    authDomain: 'oltin-877da.firebaseapp.com',
+    projectId: 'oltin-877da',
+    storageBucket: 'oltin-877da.firebasestorage.app',
+    messagingSenderId: '838263862074',
+    appId: '1:838263862074:web:6c1ad8b39790787dfb5603',
+  },
   // sign-in buttons, in this order
   providers: ['google', 'apple', 'facebook', 'microsoft'],
   plans: {
