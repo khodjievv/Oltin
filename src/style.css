@@ -1051,6 +1051,9 @@ body.plain .choose-page .pick { padding-top: 40px; }
 /* ---------- showcase label in the footer ---------- */
 .demo-pill { display: inline-flex; align-items: center; gap: 8px; margin: 22px 0 10px; padding: 6px 14px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
 .demo-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime, #c8d96f); }
+.made-by { margin: 0 0 14px; font-size: 13px; letter-spacing: 0.04em; opacity: 0.85; }
+.made-by a { font-family: var(--serif, Georgia, serif); font-style: italic; font-size: 17px; color: var(--gold, #d9b26f); text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 1px; }
+.made-by a:hover { opacity: 0.8; }
 
 /* ---------- email sign-in ---------- */
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 4px 0 20px; background: var(--sage); border-radius: 40px; }
@@ -1200,12 +1203,18 @@ body:has(.adm) .nav, body:has(.adm) .prefs, body:has(.adm) .saved, body:has(.adm
 .bl span { padding: 6px 11px; font-size: 13px; color: #fff; background: rgba(12, 18, 26, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: 999px; }
 @media (max-width: 760px) {
   .build { height: calc(480vh / var(--z)); }
-  .build.is-3d .build-copy { top: auto; bottom: 14px; left: 12px; right: 12px; width: auto; transform: none; padding: 16px 18px; }
+}
+/* phones and tablets: the card sits at the bottom and shows only the current step */
+@media (max-width: 1100px) {
+  .build.is-3d .build-copy { top: auto; bottom: 14px; left: 12px; right: 12px; width: auto; max-width: 520px; transform: none; padding: 16px 18px; }
   .build.is-3d .build-copy h2 { font-size: 24px; }
-  .build.is-3d .build-steps { margin-top: 10px; display: block; }
+  .build.is-3d .build-steps { margin-top: 10px; display: block; grid-template-columns: none; }
+  .build.is-3d .build-copy p { display: none; }
   .build.is-3d .build-steps li:not(.on) { display: none; }
   .bh { top: 76px; right: 12px; padding: 10px 14px 12px; }
   .bh-n { font-size: 32px; }
   .bl span { font-size: 11px; }
   .bl i { width: 18px; }
+  body.in-build .helpdesk { opacity: 0; pointer-events: none; }
+  .ftr { padding-bottom: 96px; }
 }

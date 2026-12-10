@@ -40,7 +40,7 @@ export function initBuild3D(section, host) {
   const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 160 });
+  Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 160 });
   sun.shadow.bias = -0.0004;
   scene.add(sun, sun.target);
 
@@ -110,6 +110,7 @@ export function initBuild3D(section, host) {
     const vel = new Float32Array(n * 3), life = new Float32Array(n), max = new Float32Array(n), base = new Float32Array(n * 3);
     let i = 0, alive = 0;
     return {
+      pts,
       spawn(x, y, z, vx, vy, vz, l, c) {
         const k = i;
         i = (i + 1) % n;
@@ -359,6 +360,100 @@ export function initBuild3D(section, host) {
       P.mul.scale.y = vis(P.mul, ease(seg(p, a + 0.015, b + 0.005)));
     }
   });
+  // ---------- fit-out: partitions rise, then every room is furnished, piece by piece ----------
+  const F = {
+    sofa: std('#e6dac4', 0.95),
+    cushion: std('#7a1f2b', 0.9),
+    teal: std('#2f6f7a', 0.9),
+    wood: std('#6b4630', 0.6),
+    oak: std('#b88a5e', 0.6),
+    white: std('#f4f1ea', 0.5),
+    black: std('#1d1d1f', 0.4, 0.2),
+    duvet: std('#f6f2ea', 0.95),
+    head: std('#8a6a52', 0.9),
+    rug: std('#d8c6a2', 1),
+    rugB: std('#7a1f2b', 1),
+    brass: std('#c9a45c', 0.3, 1),
+    tub: std('#fbfbf9', 0.2),
+    mirror: std('#dfe6ea', 0.05, 1),
+    screen: std('#0d1117', 0.2, 0, { emissive: '#3f78b8', emissiveIntensity: 0 }),
+    glow: std('#fff4dc', 0.3, 0, { emissive: '#ffcf8a', emissiveIntensity: 0 }),
+  };
+  const fit = [];
+  let fitN = 0;
+  const piece = (w, h, d, m, x, y, z, lv, t0) => {
+    const o = layer(box(w, h, d, m, x, y, z), lv);
+    fit.push([o, t0 ?? 0.455 + fitN++ * 0.0011]);
+    return o;
+  };
+  // partitions: a media wall downstairs; upstairs two bedrooms, a bathroom and a lounge, with doorways
+  piece(0.15, H - 0.1, 8.0, M.warm, 0.9, y1, -1.8, 1, 0.425);
+  for (const x of [-3, 3.4]) piece(0.15, H - 0.1, 6.9, M.warm, x, y2, -1.95, 3, 0.43), piece(0.15, H - 0.1, 2.5, M.warm, x, y2, 3.75, 3, 0.43);
+  piece(2.4, H - 0.1, 0.15, M.warm, -1.8, y2, 0, 3, 0.435);
+  piece(2.8, H - 0.1, 0.15, M.warm, 2.0, y2, 0, 3, 0.435);
+  // living room: rug, sofa facing the TV wall, armchair, coffee table, lamp, plant
+  piece(4.4, 0.015, 4.8, F.rugB, 3.4, y1, -0.5, 1);
+  piece(4.0, 0.02, 4.4, F.rug, 3.4, y1, -0.5, 1);
+  piece(0.95, 0.42, 3.2, F.sofa, 5.3, y1, -0.5, 1);
+  piece(0.25, 0.85, 3.2, F.sofa, 5.8, y1, -0.5, 1);
+  for (const z of [-2.2, 1.2]) piece(0.95, 0.6, 0.22, F.sofa, 5.3, y1, z, 1);
+  for (const z of [-1.4, 0.4]) piece(0.2, 0.4, 0.5, F.cushion, 5.55, y1 + 0.42, z, 1);
+  piece(0.85, 0.42, 0.85, F.sofa, 3.3, y1, 2.6, 1);
+  piece(0.85, 0.8, 0.2, F.sofa, 3.3, y1, 3.0, 1);
+  piece(0.8, 0.38, 1.4, F.wood, 3.4, y1, -0.5, 1);
+  piece(0.45, 0.45, 2.4, F.wood, 1.25, y1, -0.5, 1);
+  piece(0.06, 0.9, 1.7, F.screen, 1.05, y1 + 1.0, -0.5, 1);
+  piece(0.05, 1.5, 0.05, F.brass, 7.8, y1, -4.5, 1);
+  piece(0.45, 0.35, 0.45, F.glow, 7.8, y1 + 1.5, -4.5, 1);
+  piece(0.5, 0.5, 0.5, F.wood, 8.6, y1, 1.6, 1);
+  piece(0.9, 1.0, 0.9, M.leaf, 8.6, y1 + 0.5, 1.6, 1);
+  // kitchen and dining
+  piece(5.6, 0.88, 0.65, F.white, -3, y1, -5.35, 1);
+  piece(5.6, 0.05, 0.67, F.black, -3, y1 + 0.88, -5.35, 1);
+  piece(5.6, 0.8, 0.38, F.white, -3, y1 + 1.8, -5.5, 1);
+  piece(2.8, 0.9, 1.0, F.wood, -3, y1, -2.8, 1);
+  piece(3.0, 0.05, 1.1, F.white, -3, y1 + 0.9, -2.8, 1);
+  for (const x of [-4, -3, -2]) piece(0.4, 0.7, 0.4, F.black, x, y1, -1.95, 1);
+  piece(2.8, 0.06, 1.1, F.oak, -3, y1 + 0.72, 2.4, 1);
+  for (const x of [-4.2, -1.8]) piece(0.1, 0.72, 0.9, F.oak, x, y1, 2.4, 1);
+  for (const x of [-4, -3, -2]) for (const [z, bz] of [[1.6, 1.4], [3.2, 3.4]]) piece(0.45, 0.46, 0.45, F.sofa, x, y1, z, 1), piece(0.45, 0.5, 0.06, F.sofa, x, y1 + 0.46, bz, 1);
+  for (const x of [-4, -3, -2]) piece(0.02, 0.85, 0.02, F.black, x, y1 + 2.4, 2.4, 1), piece(0.32, 0.26, 0.32, F.glow, x, y1 + 2.15, 2.4, 1);
+  // master bedroom
+  piece(3.2, 0.02, 3.4, F.rugB, 6.3, y2, -2.0, 3);
+  piece(2.1, 0.35, 2.3, F.wood, 6.3, y2, -2.6, 3);
+  piece(2.0, 0.25, 2.2, F.duvet, 6.3, y2 + 0.35, -2.6, 3);
+  piece(2.05, 0.06, 0.6, F.cushion, 6.3, y2 + 0.6, -1.8, 3);
+  piece(2.4, 1.3, 0.15, F.head, 6.3, y2, -3.85, 3);
+  for (const x of [5.85, 6.75]) piece(0.7, 0.18, 0.4, F.duvet, x, y2 + 0.6, -3.4, 3);
+  for (const x of [4.75, 7.85]) piece(0.5, 0.5, 0.45, F.wood, x, y2, -3.5, 3), piece(0.25, 0.3, 0.25, F.glow, x, y2 + 0.5, -3.5, 3);
+  piece(1.6, 0.45, 0.45, F.cushion, 6.3, y2, -0.9, 3);
+  piece(0.6, 2.3, 2.4, F.wood, 8.55, y2, 2.4, 3);
+  // second bedroom with a desk
+  piece(2.6, 0.02, 2.4, F.rug, -6.2, y2, -1.8, 3);
+  piece(1.9, 0.35, 2.1, F.wood, -6.2, y2, -2.7, 3);
+  piece(1.8, 0.25, 2.0, F.duvet, -6.2, y2 + 0.35, -2.7, 3);
+  piece(1.85, 0.06, 0.55, F.teal, -6.2, y2 + 0.6, -2.0, 3);
+  piece(2.2, 1.2, 0.15, F.head, -6.2, y2, -3.85, 3);
+  for (const x of [-6.6, -5.8]) piece(0.65, 0.18, 0.38, F.duvet, x, y2 + 0.6, -3.45, 3);
+  piece(0.5, 0.5, 0.45, F.wood, -7.6, y2, -3.5, 3);
+  piece(1.4, 0.75, 0.6, F.oak, -8.0, y2, 2.6, 3);
+  piece(0.45, 0.46, 0.45, F.black, -8.0, y2, 1.9, 3);
+  // bathroom: freestanding tub, vanity and mirror
+  piece(1.8, 0.55, 0.85, F.tub, 0.2, y2, -4.6, 3);
+  piece(1.6, 0.85, 0.5, F.wood, -1.6, y2, -0.4, 3);
+  piece(1.6, 0.05, 0.52, F.tub, -1.6, y2 + 0.85, -0.4, 3);
+  piece(1.2, 0.9, 0.03, F.mirror, -1.6, y2 + 1.2, -0.12, 3);
+  // upstairs lounge
+  for (const x of [-1.2, 1.6]) piece(0.8, 0.42, 0.8, F.sofa, x, y2, 3.2, 3), piece(0.8, 0.75, 0.18, F.sofa, x, y2, 2.75, 3);
+  piece(0.5, 0.5, 0.5, F.oak, 0.2, y2, 3.2, 3);
+  piece(0.7, 1.1, 0.7, M.leaf, 2.8, y2, 4.6, 3);
+  parts.push((p) => {
+    for (const [o, t0] of fit) o.scale.setScalar(vis(o, back(seg(p, t0, t0 + 0.02))));
+    const on = (a) => ease(seg(p, a, a + 0.025));
+    F.glow.emissiveIntensity = 2.6 * on(0.9);
+    F.screen.emissiveIntensity = 1.2 * on(0.91);
+  });
+
   // timber fins on the upper floor, one after another
   const fins = [];
   for (let i = 0; i < 12; i++) fins.push(layer(box(0.1, H, 0.32, M.timber, 3.2 + i * 0.5, y2, 5.85), 3));
@@ -378,7 +473,7 @@ export function initBuild3D(section, host) {
   const bayLines = [12.6, 15.8, 19, 22.2].map((x) => box(0.12, 0.012, 5.4, M.paint, x + 0.2, 0.05, 4.5));
   const stopLine = box(9.8, 0.012, 0.12, M.paint, 17.4, 0.05, 1.8);
   const trees = [];
-  for (const [x, z, s] of [[-15, -4, 1.2], [-14, 6, 1], [15, -7, 1.3], [-6, -12, 1.1], [8, -12.5, 1.2], [-12.5, 13, 0.8], [-19, 1, 1.15], [27, -3, 1], [27, 15, 0.9]]) {
+  for (const [x, z, s] of [[-15, -4, 1.2], [-14, 6, 1], [15, -7, 1.3], [-6, -12, 1.1], [8, -12.5, 1.2], [-12.5, 13, 0.8], [-19, 1, 1.15], [27, -3, 1], [27, 15, 0.9], ...[-9, -5.8, -2.6, 0.6, 3.8, 7, 10.2].flatMap((x) => [[x, -22, 0.55], [x + 1.6, -26, 0.5]])]) {
     const tr = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 2.4, 8), M.trunk);
     trunk.position.y = 1.2;
@@ -404,6 +499,160 @@ export function initBuild3D(section, host) {
     [...bayLines, stopLine].forEach((l, i) => (l.visible = p > 0.765 + i * 0.003));
     trees.forEach((tr, i) => tr.scale.setScalar(vis(tr, back(seg(p, 0.71 + i * 0.008, 0.75 + i * 0.008)) * tr.userData.s)));
     hedge.scale.set(vis(hedge, ease(seg(p, 0.75, 0.79))), Math.max(0.001, back(seg(p, 0.75, 0.79))), 1);
+  });
+
+  // ---------- a full-size tennis court with floodlights, to the west ----------
+  const T = {
+    surface: std('#2f5f8a', 0.7),
+    runoff: std('#4f7d5a', 0.8),
+    line: std('#f4f4f0', 0.6),
+    post: std('#20302a', 0.5, 0.4),
+    net: std('#151515', 0.8, 0, { transparent: true, opacity: 0.55 }),
+    fence: std('#1f4a36', 0.7, 0, { transparent: true, opacity: 0.22, depthWrite: false }),
+    flood: std('#f0f0ea', 0.3, 0, { emissive: '#fff6e0', emissiveIntensity: 0 }),
+  };
+  const tennis = new THREE.Group();
+  tennis.position.set(-36, 0, 4);
+  scene.add(tennis);
+  {
+    const c = (w, h, d, m, x, y, z) => box(w, h, d, m, x, y, z, tennis);
+    c(20, 0.04, 38, T.runoff, 0, 0, 0);
+    c(10.97, 0.045, 23.77, T.surface, 0, 0, 0);
+    const L = (w, d, x, z) => (c(w, 0.012, d, T.line, x, 0.046, z).castShadow = false);
+    for (const z of [-11.885, 11.885]) L(10.97, 0.08, 0, z), L(0.08, 0.3, 0, z * 0.988);
+    for (const x of [-5.485, 5.485, -4.115, 4.115]) L(0.08, 23.77, x, 0);
+    for (const z of [-6.4, 6.4]) L(8.23, 0.08, 0, z);
+    L(0.08, 12.8, 0, 0);
+    for (const x of [-6.4, 6.4]) c(0.1, 1.07, 0.1, T.post, x, 0, 0);
+    c(12.8, 0.92, 0.03, T.net, 0, 0.05, 0);
+    c(12.8, 0.07, 0.05, T.line, 0, 0.92, 0);
+    for (const z of [-19, 19]) c(20, 3.2, 0.05, T.fence, 0, 0, z);
+    for (const x of [-10, 10]) c(0.05, 3.2, 38, T.fence, x, 0, 0);
+    for (let x = -10; x <= 10; x += 4) for (const z of [-19, 19]) c(0.08, 3.2, 0.08, T.post, x, 0, z);
+    for (let z = -19; z <= 19; z += 4.75) for (const x of [-10, 10]) c(0.08, 3.2, 0.08, T.post, x, 0, z);
+    for (const x of [-10.6, 10.6]) for (const z of [-11, 11]) {
+      c(0.16, 8, 0.16, T.post, x, 0, z);
+      c(0.9, 0.3, 0.55, T.flood, x - Math.sign(x) * 0.45, 7.9, z);
+    }
+    for (const x of [-8.2, 8.2]) c(0.45, 0.45, 1.8, F.oak, x, 0, 0);
+  }
+  const courtLights = [-5, 12].map((z) => {
+    const l = new THREE.PointLight('#fff6e0', 0, 34, 1.6);
+    l.position.set(-36, 9, z);
+    scene.add(l);
+    return l;
+  });
+
+  // ---------- a children's playground, to the east: swings, a slide tower, a seesaw, a sandpit ----------
+  const P = { rubber: std('#c8694a', 0.95), yellow: std('#e8b23a', 0.5), teal: std('#2f8a8f', 0.5), coral: std('#e06a55', 0.5), sand: std('#e3cf9c', 1), chain: std('#8d8d8d', 0.4, 0.8) };
+  const play = new THREE.Group();
+  play.position.set(36, 0, -9);
+  scene.add(play);
+  const swings = [];
+  let seesaw;
+  {
+    const c = (w, h, d, m, x, y, z, parent = play) => box(w, h, d, m, x, y, z, parent);
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(7.5, 48), P.rubber);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.y = 0.035;
+    pad.receiveShadow = true;
+    play.add(pad);
+    // swing set: A-frame legs, a top bar, two swings that keep moving
+    for (const x of [-6, -1]) for (const s of [-1, 1]) {
+      const leg = c(0.12, 2.75, 0.12, P.yellow, x, 0, -2.2 + s * 0.45);
+      leg.rotation.x = s * 0.17;
+    }
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 5.3, 10), P.teal);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(-3.5, 2.68, -2.2);
+    bar.castShadow = true;
+    play.add(bar);
+    for (const x of [-4.6, -2.4]) {
+      const g = new THREE.Group();
+      g.position.set(x, 2.66, -2.2);
+      for (const dx of [-0.24, 0.24]) c(0.025, 1.95, 0.025, P.chain, dx, -1.95, 0, g);
+      c(0.56, 0.05, 0.24, P.coral, 0, -2.0, 0, g);
+      play.add(g);
+      swings.push(g);
+    }
+    // slide tower: four posts, a deck, a little roof, a ladder and the slide
+    for (const x of [1.8, 3.2]) for (const z of [-3, -1.6]) c(0.12, 2.5, 0.12, P.teal, x, 0, z);
+    c(1.6, 0.1, 1.6, P.yellow, 2.5, 1.45, -2.3);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.35, 1.0, 4), P.coral);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.set(2.5, 3.0, -2.3);
+    roof.castShadow = true;
+    play.add(roof);
+    for (const x of [2.15, 2.85]) c(0.06, 1.6, 0.06, P.yellow, x, 0, -3.35);
+    for (let y = 0.3; y < 1.5; y += 0.3) c(0.76, 0.05, 0.05, P.yellow, 2.5, y, -3.35);
+    const slide = c(0.62, 0.06, 3.4, P.coral, 2.5, 0, 0);
+    slide.geometry.translate(0, 0, 1.7);
+    slide.position.set(2.5, 1.5, -1.5);
+    slide.rotation.x = Math.atan2(1.3, 3.1);
+    for (const dx of [-0.32, 0.32]) {
+      const rail = c(0.05, 0.18, 3.4, P.coral, 2.5 + dx, 0, 0);
+      rail.geometry.translate(0, 0, 1.7);
+      rail.position.set(2.5 + dx, 1.52, -1.5);
+      rail.rotation.x = slide.rotation.x;
+    }
+    // seesaw
+    c(0.3, 0.45, 0.3, P.yellow, -3, 0, 3.5);
+    seesaw = new THREE.Group();
+    seesaw.position.set(-3, 0.5, 3.5);
+    c(3.8, 0.08, 0.3, P.teal, 0, 0, 0, seesaw);
+    for (const x of [-1.6, 1.6]) c(0.06, 0.35, 0.4, P.yellow, x, 0.08, 0, seesaw);
+    play.add(seesaw);
+    // sandpit with a wooden frame
+    for (const [w, d, x, z] of [[2.6, 0.12, 3, 2.3], [2.6, 0.12, 3, 4.7], [0.12, 2.4, 1.76, 3.5], [0.12, 2.4, 4.24, 3.5]]) c(w, 0.3, d, F.oak, x, 0, z);
+    c(2.36, 0.22, 2.28, P.sand, 3, 0, 3.5);
+    c(1.8, 0.45, 0.45, F.oak, 0, 0, 6.2); // a bench for the parents
+  }
+
+  // ---------- fire pit lounge beside the pool ----------
+  const pitG = new THREE.Group();
+  pitG.position.set(-15, 0, 21);
+  scene.add(pitG);
+  const fireMat = std('#ff9a3c', 0.8, 0, { emissive: '#ff7a1a', emissiveIntensity: 0.4 });
+  {
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.25, 0.45, 24), M.stone);
+    ring.position.y = 0.225;
+    ring.castShadow = ring.receiveShadow = true;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.47, 24), fireMat);
+    core.position.y = 0.235;
+    pitG.add(ring, core);
+    const deck = new THREE.Mesh(new THREE.CircleGeometry(4.6, 40), M.stone);
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.y = 0.04;
+    deck.receiveShadow = true;
+    pitG.add(deck);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4, ch = new THREE.Group();
+      box(0.8, 0.38, 0.8, F.sofa, 0, 0, 0, ch);
+      box(0.8, 0.7, 0.16, F.sofa, 0, 0, 0.36, ch);
+      box(0.3, 0.12, 0.3, F.cushion, 0, 0.38, 0.05, ch);
+      ch.position.set(Math.cos(a) * 2.6, 0, Math.sin(a) * 2.6);
+      ch.rotation.y = -a - Math.PI / 2;
+      pitG.add(ch);
+    }
+  }
+  const fireLight = new THREE.PointLight('#ff8a3a', 0, 12, 2);
+  fireLight.position.set(-15, 1.2, 21);
+  scene.add(fireLight);
+
+  parts.push((p) => {
+    const tk = back(seg(p, 0.735, 0.77)), pk = back(seg(p, 0.745, 0.78)), fk = back(seg(p, 0.755, 0.79));
+    tennis.scale.setScalar(vis(tennis, tk));
+    play.scale.setScalar(vis(play, pk));
+    pitG.scale.setScalar(vis(pitG, fk));
+    const tm = performance.now() / 1000;
+    swings.forEach((g, i) => (g.rotation.x = Math.sin(tm * 1.7 + i * 1.3) * 0.38));
+    seesaw.rotation.z = Math.sin(tm * 1.1) * 0.2;
+    const on = (a) => ease(seg(p, a, a + 0.025));
+    T.flood.emissiveIntensity = 3 * on(0.93);
+    courtLights.forEach((l) => (l.intensity = 70 * on(0.93)));
+    const flick = 0.85 + 0.15 * Math.sin(tm * 13) * Math.sin(tm * 7.3);
+    fireMat.emissiveIntensity = 0.4 + 2.2 * on(0.86) * flick;
+    fireLight.intensity = 26 * on(0.86) * flick;
   });
 
   // garden lamps, and lamps along the drive
@@ -579,11 +828,11 @@ export function initBuild3D(section, host) {
 
   // ---------- camera: from straight above the plan, down and around, to a low shot of the parked car ----------
   const camPath = new THREE.CatmullRomCurve3(
-    [[0.01, 84, 7], [-36, 42, 46], [-44, 15, 40], [-28, 22, 52], [10, 11, 54], [40, 22, 40], [44, 12, 24], [32, 7, 40], [-2, 9, 48]].map((a) => new THREE.Vector3(...a)),
+    [[0.01, 84, 7], [-36, 42, 46], [-44, 15, 40], [-28, 22, 52], [10, 11, 54], [40, 22, 40], [34, 52, 70], [32, 7, 40], [-2, 9, 48]].map((a) => new THREE.Vector3(...a)),
     false, 'centripetal',
   );
   const lookPath = new THREE.CatmullRomCurve3(
-    [[0, 0, 0], [0, 1, 1], [0, 3, 0], [0, 5, -2], [0, 3.5, 2], [0, 6.5, 0], [0, 2, 5], [5, 3, 4], [9, 3.4, 3]].map((a) => new THREE.Vector3(...a)),
+    [[0, 0, 0], [0, 1, 1], [0, 3, 0], [0, 5, -2], [0, 3.5, 2], [0, 6.5, 0], [-2, 0, 4], [5, 3, 4], [9, 3.4, 3]].map((a) => new THREE.Vector3(...a)),
     false, 'centripetal',
   );
   const look = new THREE.Vector3();
@@ -619,7 +868,8 @@ export function initBuild3D(section, host) {
     h = Hh;
     renderer.setSize(W, Hh, false);
     camera.aspect = W / Hh;
-    camera.fov = W / Hh < 1 ? 50 : 32; // narrow screens see it from further back
+    const asp = W / Hh; // narrow screens: widen the view so the whole house still fits across
+    camera.fov = asp >= 1.6 ? 32 : Math.min(78, (2 * Math.atan((Math.tan((16 * Math.PI) / 180) * 1.36) / asp) * 180) / Math.PI);
     camera.updateProjectionMatrix();
   };
   const readScroll = () => {
@@ -668,6 +918,7 @@ export function initBuild3D(section, host) {
     }
     sparks.step(dt, -9.8, 0.6);
     fireworks.step(dt, -3.2, 0.9);
+    fireworks.pts.visible = p > 0.88;
 
     // the water shimmers, the clouds drift
     M.water.color.setHSL(0.52, 0.42, 0.52 + Math.sin(time * 2.2) * 0.03);
@@ -683,7 +934,8 @@ export function initBuild3D(section, host) {
       a.project(camera);
       const o = clamp01(ex * 1.6 - (4 - i) * 0.08);
       el.style.opacity = o;
-      el.style.left = `${((a.x + 1) / 2) * 100}%`;
+      const hw = host.clientWidth; // keep each label fully on screen (phones are narrow)
+      el.style.left = `${Math.min(((a.x + 1) / 2) * hw, hw - el.offsetWidth - 8)}px`;
       el.style.top = `${((1 - a.y) / 2) * 100}%`;
       el.style.visibility = o > 0.01 ? '' : 'hidden';
     });
@@ -697,6 +949,7 @@ export function initBuild3D(section, host) {
   };
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
+    document.body.classList.toggle('in-build', visible); // phones hide the floating Help button over the film
     if (visible && !raf) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
