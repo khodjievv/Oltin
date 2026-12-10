@@ -242,6 +242,7 @@ function bindTimebar(stage, input, clockEl, phaseEl) {
   show(stage.tod);
 }
 let paintHeroCard = () => {};
+const heroHold = () => document.querySelector('.hero-hold')?.offsetHeight || 0;
 // the fly-in video over the hero: scrolling the page moves the camera toward the house and in through the doors
 function heroVideo(host) {
   const v = document.createElement('video');
@@ -255,10 +256,12 @@ function heroVideo(host) {
   v.src = `/fly/cascade-house/intro-${innerWidth < 900 ? 'sd' : 'hd'}.mp4`;
   host.querySelector('.hero-scrim').before(v);
   host.classList.add('has-vid');
+  // the hero stays pinned while the video plays; the chooser can only slide in after it
+  host.insertAdjacentHTML('afterend', '<div class="hero-hold" aria-hidden="true"></div>');
   let cur = 0;
   const tick = () => {
     requestAnimationFrame(tick);
-    const span = host.offsetHeight * 0.9;
+    const span = heroHold();
     if (!span || scrollY > span * 1.6) return;
     const p = Math.min(1, Math.max(0, scrollY / span));
     cur += (p - cur) * 0.12;
@@ -709,7 +712,7 @@ function initContact() {
 // ---------- header & reveal ----------
 function initChrome() {
   const hdr = $('#hdr');
-  const onScroll = () => hdr.classList.toggle('solid', scrollY > innerHeight - 80);
+  const onScroll = () => hdr.classList.toggle('solid', scrollY > heroHold() + innerHeight - 80);
   addEventListener('scroll', onScroll, { passive: true });
   onScroll();
   // aave-style stack: the intro stays put and recedes while the next panel slides up over it
@@ -719,7 +722,7 @@ function initChrome() {
   let raf = 0;
   const recede = () => {
     raf = 0;
-    const k = Math.min(1, Math.max(0, scrollY / innerHeight));
+    const k = Math.min(1, Math.max(0, (scrollY - heroHold()) / innerHeight));
     const e = 1 - (1 - k) ** 2;
     top.style.setProperty('--recede', e.toFixed(4));
     hero && (hero.covered = k >= 0.999);
