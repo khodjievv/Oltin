@@ -15,8 +15,8 @@ const PLANS = {
   proplus: { price: 250000, days: 30 },
 };
 const TOPUP_MIN = 10_000;
-const TOPUP_MAX = 5_000_000;
-const BALANCE_MAX = 20_000_000;
+const TOPUP_MAX = 50_000_000;
+const BALANCE_MAX = 500_000_000;
 const fail = (status, error, extra) => Object.assign(new Error(error), { status, extra });
 
 export default async function handler(req, res) {
@@ -43,6 +43,12 @@ export default async function handler(req, res) {
   const now = Date.now();
 
   try {
+    if (b.action === 'get') {
+      // read through the server, so the balance shows even before the database rules are published
+      const [w, tx] = await Promise.all([walletRef.get(), walletRef.collection('tx').orderBy('at', 'desc').limit(20).get()]);
+      return reply(res, 200, { balance: (w.exists && w.data().balance) || 0, tx: tx.docs.map((d) => d.data()) });
+    }
+
     if (b.action === 'topup') {
       if (process.env.DEMO_TOPUP === 'off') throw fail(403, 'topup-off');
       const amount = Math.round(Number(b.amount));

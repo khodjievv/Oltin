@@ -55,7 +55,11 @@ function FB() {
 // ---------------------------------------------------------------- auth
 const demoUser = () => JSON.parse(localStorage.getItem('oltin.user') || 'null');
 function setUser(u) {
-  if (u?.uid !== user?.uid) adminP = null;
+  if (u?.uid !== user?.uid) {
+    adminP = null;
+    lastBalance = null;
+    if (u?.verified) setTimeout(() => wallet.get().catch(() => {}), 0);
+  }
   user = u;
   if (!LIVE) u ? localStorage.setItem('oltin.user', JSON.stringify(u)) : localStorage.removeItem('oltin.user');
   watchers.forEach((fn) => fn(user));
@@ -311,16 +315,12 @@ function demoWallet(action, d) {
 const wallet = {
   async get() {
     if (!user) return { balance: 0, tx: [] };
-    if (!LIVE) return JSON.parse(localStorage.getItem(demoWalletKey()) || '{"balance":0,"tx":[]}');
-    const { F, db } = await FB();
-    const [w, tx] = await Promise.all([
-      F.getDoc(F.doc(db, 'wallets', user.uid)),
-      F.getDocs(F.query(F.collection(db, 'wallets', user.uid, 'tx'), F.orderBy('at', 'desc'), F.limit(20))).catch(() => ({ docs: [] })),
-    ]);
-    return { balance: (w.exists() && w.data().balance) || 0, tx: tx.docs.map((d) => d.data()) };
+    const w = !LIVE ? JSON.parse(localStorage.getItem(demoWalletKey()) || '{"balance":0,"tx":[]}') : await wallet.call('get', {});
+    paintBalance(w.balance);
+    return { balance: w.balance || 0, tx: w.tx || [] };
   },
   async call(action, data) {
-    if (!LIVE) return demoWallet(action, data);
+    if (!LIVE) return action === 'get' ? JSON.parse(localStorage.getItem(demoWalletKey()) || '{"balance":0,"tx":[]}') : demoWallet(action, data);
     const { auth } = await FB();
     const token = await auth.currentUser.getIdToken();
     let r;
@@ -332,6 +332,7 @@ const wallet = {
     let j = {};
     try { j = await r.json(); } catch {}
     if (!r.ok) throw Object.assign(new Error(j.error || 'failed'), { code: 'wallet/' + (j.error || r.status), need: j.need });
+    if (typeof j.balance === 'number') paintBalance(j.balance);
     return j;
   },
   topup: (amount) => wallet.call('topup', { amount }),
@@ -350,7 +351,9 @@ const TOPUPS = [100000, 250000, 500000, 1000000];
 /** amount chips; `need` (so'm still missing) comes first when the balance is short */
 const topupHTML = (need = 0) => {
   const amounts = need > 0 ? [Math.max(10000, Math.ceil(need / 1000) * 1000), ...TOPUPS.filter((a) => a > need)].slice(0, 4) : TOPUPS;
-  return `<div class="topup"><div class="topup-chips">${amounts.map((a, i) => `<button type="button" class="btn ${i === 0 && need > 0 ? 'btn-green' : 'btn-ghost'}" data-topup="${a}">+ ${M(a)}</button>`).join('')}</div>
+  return `<div class="topup"><div class="topup-chips">${amounts.map((a, i) => `<button type="button" class="btn ${i === 0 && need > 0 ? 'btn-green' : 'btn-ghost'}" data-topup="${a}">+ ${M(a)}</button>`).join('')}
+    <button type="button" class="btn btn-ghost topup-plus" data-topup-more aria-expanded="false" aria-label="${esc(t('bal.other'))}">+</button></div>
+    <form class="topup-custom" data-topup-form hidden><label><span>${t('bal.other')}</span><span class="price-in"><input name="amount" type="text" inputmode="numeric" autocomplete="off" placeholder="${cur() === 'USD' ? '100' : '1,000,000'}"><b>${cur() === 'USD' ? '$' : getLang() === 'ru' ? 'сум' : 'so‘m'}</b></span></label><button class="btn btn-green" type="submit">${t('bal.topBtn')}</button></form>
     <p class="fine">${t('bal.demo')}</p></div>`;
 };
 /** the demo card checkout, then the server adds the money */
@@ -732,6 +735,28 @@ function closeAuth() {
 }
 const requireAuth = (then) => (verified() ? then() : openAuth(then));
 
+// ---------------------------------------------------------------- header: balance beside My account
+let lastBalance = null;
+function paintBalance(v) {
+  if (typeof v === 'number') lastBalance = v;
+  const btn = $('#acctBtn');
+  if (!btn) return;
+  let el = $('#hdrBal');
+  if (!el) {
+    el = document.createElement('a');
+    el.id = 'hdrBal';
+    el.className = 'hdr-bal';
+    el.href = '#/account';
+    btn.before(el);
+  }
+  const show = verified() && !isAdminUser() && lastBalance !== null;
+  el.hidden = !show;
+  if (show) {
+    el.innerHTML = `<span class="hdr-bal-l">${t('bal.h')}</span><b>${M(lastBalance)}</b>`;
+    el.setAttribute('aria-label', `${t('bal.h')}: ${money(lastBalance)}`);
+  }
+}
+
 // ---------------------------------------------------------------- header button
 function paintButton() {
   const b = $('#acctBtn');
@@ -742,6 +767,7 @@ function paintButton() {
     : verified()
     ? `<span class="acct-ava">${esc(initials || '✓')}</span><span class="acct-t">${t('acc.account')}</span>`
     : `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2"/></svg><span class="acct-t">${t('acc.signIn')}</span>`;
+  paintBalance();
 }
 
 // ---------------------------------------------------------------- cards and sections
@@ -1143,6 +1169,14 @@ export async function initAccount(c) {
   document.addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-auth]')) return openAuth(() => dispatchEvent(new HashChangeEvent('hashchange')));
     if (e.target.closest('[data-sign-out]')) return signOut();
+    const more = e.target.closest('[data-topup-more]');
+    if (more) {
+      const f = more.closest('.topup').querySelector('[data-topup-form]');
+      f.hidden = !f.hidden;
+      more.setAttribute('aria-expanded', String(!f.hidden));
+      if (!f.hidden) f.amount.focus();
+      return;
+    }
     const tu = e.target.closest('[data-topup]');
     if (tu) {
       const view = tu.closest('#pageView');
@@ -1177,7 +1211,24 @@ export async function initAccount(c) {
     }
   });
   // the currency switch in the header: plans, prices and the balance follow it
-  addEventListener('oltin:currency', () => paintMoney());
+  addEventListener('oltin:currency', () => (paintMoney(), paintBalance()));
+  // the custom top-up amount: typed in the visitor's currency, written 1,000,000
+  document.addEventListener('input', (e) => {
+    const el = e.target.closest?.('[data-topup-form] [name=amount]');
+    if (!el) return;
+    const d = digits(el.value).replace(/^0+/, '').slice(0, 12);
+    el.value = d ? group(+d) : '';
+  });
+  document.addEventListener('submit', async (e) => {
+    const f = e.target.closest?.('[data-topup-form]');
+    if (!f) return;
+    e.preventDefault();
+    const n = +digits(f.amount.value);
+    const amount = cur() === 'USD' ? Math.round((n * UZS_RATE) / 1000) * 1000 : n;
+    if (amount < 10000 || amount > 50000000) return ctx.toast(t('bal.range', { min: money(10000), max: money(50000000) }));
+    const view = f.closest('#pageView');
+    if (await topUp(amount)) view?._afterTopup?.();
+  });
   if (LIVE) {
     const { A, auth } = await FB();
     A.onAuthStateChanged(auth, (u) => setUser(fromFirebase(u)));

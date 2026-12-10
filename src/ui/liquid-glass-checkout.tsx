@@ -470,15 +470,6 @@ function group(digits: string, b: Brand, fillCh = "") {
   }
   return out.join(" ")
 }
-function luhn(d: string) {
-  let sum = 0
-  for (let i = 0; i < d.length; i++) {
-    let n = +d[d.length - 1 - i]
-    if (i % 2) { n *= 2; if (n > 9) n -= 9 }
-    sum += n
-  }
-  return d.length > 11 && sum % 10 === 0
-}
 function expiryOk(v: string) {
   const m = /^(\d{2})\/(\d{2})$/.exec(v)
   if (!m) return false
@@ -987,7 +978,8 @@ export function LiquidCheckout({
 
   const validate = () => {
     const e: Record<string, string> = {}
-    if (!luhn(num) || num.length < maxLen(brand) - (brand.name === "" ? 3 : 0)) e.number = L.errNumber
+    // demo: any card number of 12 or more digits is accepted (nothing is charged or sent)
+    if (num.length < 12) e.number = L.errNumber
     if (name.trim().length < 2) e.name = L.errName
     if (!expiryOk(exp)) e.exp = L.errExp
     if (cvc.length !== brand.cvc) e.cvc = fill(L.errCvc, { n: brand.cvc })
@@ -1200,7 +1192,7 @@ export function LiquidCheckout({
           <form className="lc-form" noValidate autoComplete="off" onSubmit={(e) => { e.preventDefault(); pay() }} aria-describedby={declined ? `${uid}-declined` : undefined}>
             {([
               // autoComplete is off on purpose: this is a demo, so the browser should never offer a saved real card
-              { k: "number", label: L.number, wide: true, input: { value: num ? group(num, brand) : "", inputMode: "numeric" as const, autoComplete: "off", placeholder: "4242 4242 4242 4242", onChange: (e: React.ChangeEvent<HTMLInputElement>) => onNum(e.target.value) } },
+              { k: "number", label: L.number, wide: true, input: { value: num ? group(num, brand) : "", inputMode: "numeric" as const, autoComplete: "off", placeholder: "0000 0000 0000 0000", onChange: (e: React.ChangeEvent<HTMLInputElement>) => onNum(e.target.value) } },
               { k: "name", label: L.name, wide: true, input: { value: name, autoComplete: "off", placeholder: L.namePh, onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setName(e.target.value.slice(0, 26)); setErrors((x) => ({ ...x, name: "" })) } } },
               { k: "exp", label: L.expiry, wide: false, input: { value: exp, inputMode: "numeric" as const, autoComplete: "off", placeholder: "MM/YY", onChange: (e: React.ChangeEvent<HTMLInputElement>) => onExp(e.target.value, exp) } },
               { k: "cvc", label: L.cvc, wide: false, input: { value: cvc, inputMode: "numeric" as const, autoComplete: "off", placeholder: brand.cvc === 4 ? "1234" : "123", onChange: (e: React.ChangeEvent<HTMLInputElement>) => { setCvc(e.target.value.replace(/\D/g, "").slice(0, brand.cvc)); setErrors((x) => ({ ...x, cvc: "" })) } } },

@@ -1329,34 +1329,27 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .btn .fx-ripple { position: absolute; z-index: -1; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: currentColor; opacity: 0.28; pointer-events: none; animation: fxRipple 0.6s ease-out forwards; }
 @keyframes fxRipple { to { transform: scale(var(--fx-s, 30)); opacity: 0; } }
 
-/* green: lifts, a gold shine sweeps across, and it breathes softly while it waits */
-.btn-green { box-shadow: 0 0 0 0 rgba(201, 164, 92, 0); }
-.btn-green::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255, 232, 170, 0.55) 50%, transparent 70%); transform: translateX(-120%); pointer-events: none; }
-.btn-green:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px rgba(29, 59, 47, 0.7); }
-.btn-green:hover::after { animation: fxShine 0.9s ease; }
-@keyframes fxShine { to { transform: translateX(120%); } }
+/* ---------- liquid buttons: on hover a liquid rises inside with a moving wave on top ---------- */
+.btn { --lq: #d9b56c; --lq-ink: #1d2a22; box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -1px 1px rgba(0, 0, 0, 0.06); transition: color 0.3s 0.12s, background-color 0.4s 0.3s, border-color 0.3s 0.15s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 0.3s; }
+.btn::before { content: ''; position: absolute; left: -2px; right: -2px; bottom: 0; height: calc(100% + 16px); z-index: -1; pointer-events: none; background: var(--lq);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 14' preserveAspectRatio='none'%3E%3Cpath d='M0 7 Q10 0 20 7 T40 7 T60 7 T80 7 V14 H0Z'/%3E%3C/svg%3E") 0 0 / 46px 12px repeat-x, linear-gradient(#000, #000) 0 11px / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 14' preserveAspectRatio='none'%3E%3Cpath d='M0 7 Q10 0 20 7 T40 7 T60 7 T80 7 V14 H0Z'/%3E%3C/svg%3E") 0 0 / 46px 12px repeat-x, linear-gradient(#000, #000) 0 11px / 100% 100% no-repeat;
+  transform: translateY(102%); transition: transform 0.55s cubic-bezier(0.5, 0, 0.15, 1); }
+.btn:hover::before, .btn:focus-visible::before { transform: translateY(0); animation: lqFlow 1.1s linear infinite; }
+@keyframes lqFlow { to { -webkit-mask-position: 46px 0, 0 11px; mask-position: 46px 0, 0 11px; } }
+.btn:hover { color: var(--lq-ink); }
+/* the liquid of each kind of button */
+.btn-green { --lq: #dcb86e; --lq-ink: #1d2a22; }
+.btn-green:hover { background-color: var(--green); transform: translateY(-2px); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 12px 26px -12px rgba(29, 59, 47, 0.75); }
+.btn-glass, .btn-outline-light, .btn-ghost { --lq: #fff; --lq-ink: var(--ink); }
+.btn-lime { --lq: #fff; --lq-ink: var(--green); }
+.btn-white { --lq: var(--ink); --lq-ink: #fff; }
+.btn-dark { --lq: var(--green2); --lq-ink: #fff; }
+.btn-line { --lq: var(--ink); --lq-ink: #fff; }
+:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .adm, .my-head, .bal-card, .bal-gate) .btn-ghost { --lq: var(--ink); --lq-ink: #fff; }
+/* the main calls to action breathe softly while they wait */
 .btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: fxBreathe 2.8s ease-in-out infinite; }
-@keyframes fxBreathe { 50% { box-shadow: 0 0 0 7px rgba(201, 164, 92, 0.18); } }
-
-/* outlined (ghost, line, light outline): a jelly squash */
-.btn-ghost:hover, .btn-line:hover, .btn-outline-light:hover { animation: fxJelly 0.5s ease; }
-@keyframes fxJelly { 30% { transform: scale(1.07, 0.93); } 55% { transform: scale(0.97, 1.03); } 80% { transform: scale(1.01, 0.99); } }
-
-/* glass: a ring pulses outward */
-.btn-glass:hover { animation: fxRing 1.2s ease-out infinite; }
-@keyframes fxRing { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); } to { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); } }
-
-/* lime: a happy wobble */
-.btn-lime:hover { animation: fxWobble 0.6s ease; }
-@keyframes fxWobble { 25% { transform: rotate(-3deg) scale(1.04); } 50% { transform: rotate(2.5deg) scale(1.04); } 75% { transform: rotate(-1deg); } }
-
-/* white and dark: a quick bounce */
-.btn-white:hover, .btn-dark:hover { animation: fxBounce 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
-@keyframes fxBounce { 40% { transform: translateY(-4px); } }
-
-/* top-up amounts: a coin hop */
-[data-topup]:hover { animation: fxHop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
-@keyframes fxHop { 35% { transform: translateY(-6px) rotate(-2deg); } 70% { transform: translateY(1px); } }
+@keyframes fxBreathe { 50% { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 0 0 7px rgba(201, 164, 92, 0.18); } }
 
 /* text links: the underline drops away and turns clay */
 .link { transition: text-underline-offset 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), text-decoration-color 0.25s; }
@@ -1372,6 +1365,24 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .plan:hover { transform: translateY(-6px); box-shadow: 0 24px 50px -24px rgba(29, 59, 47, 0.45); }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .btn *, .btn::after, .plan, [data-topup], .ccy button { animation: none !important; transition-duration: 0.01s !important; }
+  .btn, .btn *, .btn::before, .btn::after, .plan, .ccy button { animation: none !important; transition-duration: 0.01s !important; transition-delay: 0s !important; }
   .btn .fx-ripple { display: none; }
 }
+
+/* ---------- header balance, beside My account ---------- */
+.hdr-bal { display: inline-flex; flex-direction: column; align-items: flex-end; justify-content: center; margin-right: 10px; padding: 4px 12px; line-height: 1.1; border-radius: 30px; color: inherit; transition: background 0.25s; }
+.hdr-bal:hover { background: rgba(127, 127, 127, 0.12); }
+.hdr-bal[hidden] { display: none; }
+.hdr-bal-l { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.7; }
+.hdr-bal b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 760px) { .hdr-bal { margin-right: 4px; padding: 4px 8px; } .hdr-bal-l { display: none; } .hdr-bal b { font-size: 12px; } }
+
+/* ---------- top-up: the + for another amount ---------- */
+.topup-plus { width: 46px; padding: 0; font-size: 22px; font-weight: 400; letter-spacing: 0; }
+.topup-plus[aria-expanded='true'] { transform: rotate(45deg); }
+.topup-custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 12px; }
+.topup-custom[hidden] { display: none; }
+.topup-custom label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
+.topup-custom .price-in { border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.topup-custom input { width: 180px; min-height: 46px; padding: 0 12px; border: 0; background: transparent; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.topup-custom .price-in b { display: grid; place-items: center; padding: 0 12px; border-left: 1px solid var(--line); font-size: 13px; color: var(--ink); }
