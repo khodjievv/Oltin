@@ -99,6 +99,15 @@ function initControls() {
     $('#residences').scrollIntoView({ behavior: 'smooth' });
   });
   $('#burger').addEventListener('click', () => $('#hdr').classList.toggle('open'));
+  // language and currency live in one small menu, so the top bar stays calm
+  const prefs = $('#prefs'), pop = $('#prefsPop'), pBtn = $('#prefsBtn');
+  const paintPrefs = () => ($('#prefsLbl').textContent = `${document.documentElement.lang.toUpperCase()} · ${state.currency}`);
+  const openPrefs = (on) => ((pop.hidden = !on), pBtn.setAttribute('aria-expanded', String(on)));
+  pBtn.addEventListener('click', () => openPrefs(pop.hidden));
+  pop.addEventListener('click', (e) => e.target.closest('button') && setTimeout(() => (paintPrefs(), openPrefs(false))));
+  document.addEventListener('click', (e) => !prefs.contains(e.target) && !pop.hidden && openPrefs(false));
+  addEventListener('keydown', (e) => e.key === 'Escape' && openPrefs(false));
+  paintPrefs();
   $$('#nav a').forEach((a) => a.addEventListener('click', () => $('#hdr').classList.remove('open')));
 }
 

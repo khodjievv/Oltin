@@ -1141,3 +1141,27 @@ body.cg-on .helpdesk { opacity: 0; pointer-events: none; }
 .adm .btn-ghost:hover, .my-head .btn-ghost:hover { background: var(--ink); color: var(--paper); }
 #admWho [data-sign-out] { color: var(--clay); border-color: var(--clay); }
 #admWho [data-sign-out]:hover { background: var(--clay); color: #fff; }
+
+/* ---------- calmer top bar ---------- */
+.hdr-loc { display: none !important; }
+@media (min-width: 1101px) {
+  /* About, Help and Contact stay in the footer and the menu; Book a viewing covers contact */
+  .nav a[href="#/about"], .nav a[href="#help"], .nav a[href="#contact"] { display: none; }
+}
+.prefs { position: relative; }
+.prefs-btn { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 1px solid currentColor; border-radius: 30px; font-size: 11px; letter-spacing: 0.1em; opacity: 0.85; }
+.prefs-btn:hover, .prefs-btn[aria-expanded='true'] { opacity: 1; }
+.prefs-btn svg { width: 14px; height: 14px; }
+.prefs-pop { position: absolute; top: calc(100% + 10px); right: 0; z-index: 70; width: 210px; padding: 8px; display: grid; gap: 8px; background: var(--paper); color: var(--ink); border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.2); }
+.prefs-pop[hidden] { display: none; }
+.prefs-pop .lang { display: grid; gap: 2px; }
+.prefs-pop .lang button { text-align: left; padding: 9px 12px; border-radius: 8px; font-size: 13px; letter-spacing: 0; opacity: 1; border: 0; }
+.prefs-pop .lang button:hover { background: var(--sage); }
+.prefs-pop .lang button.on { background: var(--green); color: #fff; }
+.prefs-pop .cur { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; opacity: 1; }
+.prefs-pop .cur button { padding: 8px; border-radius: 8px; font-size: 12px; border: 1px solid var(--line); }
+/* saved: just a heart and the count */
+.saved [data-t='hdr.saved'] { display: none; }
+.saved::before { content: '♡'; font-size: 16px; line-height: 1; margin-right: 2px; }
+/* the admin panel gets a clean bar: logo and account only */
+body:has(.adm) .nav, body:has(.adm) .prefs, body:has(.adm) .saved, body:has(.adm) .hdr-right > .btn-green, body:has(.adm) .burger, body:has(.adm) .helpdesk { display: none !important; }

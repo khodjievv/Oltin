@@ -55,8 +55,13 @@
       </nav>
       <div class="hdr-right">
         <span class="hdr-loc"><svg viewBox="0 0 16 16"><path d="M8 15s5-4.6 5-8.5A5 5 0 0 0 3 6.5C3 10.4 8 15 8 15Z" fill="none" stroke="currentColor"/><circle cx="8" cy="6.5" r="1.7" fill="currentColor"/></svg><span data-t="hdr.loc">Tashkent, Uzbekistan</span></span>
-        <div class="lang" id="langSwitch" role="group" aria-label="Language"><button data-lang="en" lang="en">EN</button><button data-lang="ru" lang="ru">RU</button><button data-lang="uz" lang="uz">UZ</button></div>
-        <div class="cur" role="group" aria-label="Currency" data-t-attr="aria-label:hdr.currency"><button data-cur="USD">USD</button><button data-cur="UZS">UZS</button></div>
+        <div class="prefs" id="prefs">
+          <button class="prefs-btn" id="prefsBtn" type="button" aria-expanded="false" aria-controls="prefsPop" aria-label="Language and currency"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c2 2 2.6 4 2.6 6.5S10 12.5 8 14.5M8 1.5C6 3.5 5.4 5.5 5.4 8S6 12.5 8 14.5"/></svg><span id="prefsLbl">EN · USD</span></button>
+          <div class="prefs-pop" id="prefsPop" hidden>
+            <div class="lang" id="langSwitch" role="group" aria-label="Language"><button data-lang="en" lang="en">English</button><button data-lang="ru" lang="ru">Русский</button><button data-lang="uz" lang="uz">O‘zbekcha</button></div>
+            <div class="cur" role="group" aria-label="Currency" data-t-attr="aria-label:hdr.currency"><button data-cur="USD">$ USD</button><button data-cur="UZS">so‘m UZS</button></div>
+          </div>
+        </div>
         <button class="saved" id="savedBtn" title="Saved homes" data-t-attr="title:hdr.savedTitle"><span data-t="hdr.saved">Saved</span> <span class="n" id="savedCount">0</span></button>
         <button class="acct" id="acctBtn" type="button"></button>
         <a class="btn btn-green" href="#contact" data-t="cta.book">Book a viewing</a>
