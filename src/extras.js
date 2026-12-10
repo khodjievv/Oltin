@@ -1,6 +1,7 @@
 // Smaller features: intro curtain, house-building animation, floor plans, viewing slots, share image, request inbox.
 import { t, getLang, tl, tDistrict } from './i18n.js';
 import { CONTACT, photoUrl } from './data.js';
+import { saveLead } from './account.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -277,6 +278,7 @@ export async function sendRequest(kind, data) {
   const all = JSON.parse(localStorage.getItem(key) || '[]');
   all.push(entry);
   localStorage.setItem(key, JSON.stringify(all));
+  saveLead(entry).catch((e) => console.warn('lead not saved', e));
   if (!CONTACT.inbox) return { sent: false };
   try {
     const r = await fetch(CONTACT.inbox, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(entry) });

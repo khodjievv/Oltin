@@ -315,6 +315,10 @@ function initHelp() {
     btn.classList.toggle('open', open);
   };
   btn.addEventListener('click', () => toggle());
+  $('#hdAi').addEventListener('click', async () => {
+    toggle(false);
+    (await import('./concierge.js')).openConcierge();
+  });
   document.addEventListener('click', (e) => !e.target.closest('#helpdesk') && !panel.hidden && toggle(false));
   $$('[data-callback]').forEach((a) =>
     a.addEventListener('click', () => {

@@ -26,7 +26,8 @@ const tgName = (s) => (String(s || '').trim().replace(/^@|^https?:\/\/t\.me\//, 
 let ctx = null; // { toast }
 let user = null; // { uid, name, email, phone, provider }
 const watchers = new Set();
-const verified = () => !!user?.phone;
+// signed in with a confirmed email (Google and other providers confirm it themselves)
+const verified = () => !!user?.verified;
 
 // ---------------------------------------------------------------- Firebase (loaded only when needed)
 let fbP = null;
@@ -42,12 +43,13 @@ function FB() {
 // ---------------------------------------------------------------- auth
 const demoUser = () => JSON.parse(localStorage.getItem('oltin.user') || 'null');
 function setUser(u) {
+  if (u?.uid !== user?.uid) adminP = null;
   user = u;
   if (!LIVE) u ? localStorage.setItem('oltin.user', JSON.stringify(u)) : localStorage.removeItem('oltin.user');
   watchers.forEach((fn) => fn(user));
   paintButton();
 }
-const fromFirebase = (u) => u && { uid: u.uid, name: u.displayName || u.phoneNumber || u.email || '', email: u.email || '', phone: u.phoneNumber || '', provider: u.providerData[0]?.providerId || 'phone' };
+const fromFirebase = (u) => u && { uid: u.uid, name: u.displayName || u.email?.split('@')[0] || u.phoneNumber || '', email: u.email || '', phone: u.phoneNumber || '', provider: u.providerData[0]?.providerId || 'password', verified: !!(u.emailVerified || u.phoneNumber) };
 
 const PROVIDER = {
   google: (A) => new A.GoogleAuthProvider(),
@@ -57,7 +59,7 @@ const PROVIDER = {
 };
 
 async function signInWith(kind) {
-  if (!LIVE) return setUser({ uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: '', email: '', phone: '', provider: kind });
+  if (!LIVE) return setUser({ uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: '', email: '', phone: '', provider: kind, verified: true });
   const { A, auth } = await FB();
   const p = PROVIDER[kind](A);
   try {
@@ -67,6 +69,38 @@ async function signInWith(kind) {
     throw e;
   }
   setUser(fromFirebase(auth.currentUser));
+}
+
+// ---- email + password: a new account gets a confirmation link in its inbox
+const back = () => ({ url: `${location.origin}/#/account` });
+async function emailAuth(mode, email, pass, name) {
+  if (!LIVE) return setUser({ uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: name || email.split('@')[0], email, phone: '', provider: 'password', verified: true });
+  const { A, auth } = await FB();
+  if (mode === 'up') {
+    const c = await A.createUserWithEmailAndPassword(auth, email, pass);
+    if (name) await A.updateProfile(c.user, { displayName: name });
+    await A.sendEmailVerification(c.user, back());
+  } else await A.signInWithEmailAndPassword(auth, email, pass);
+  setUser(fromFirebase(auth.currentUser));
+}
+async function resendLink() {
+  const { A, auth } = await FB();
+  await A.sendEmailVerification(auth.currentUser, back());
+}
+/** after the visitor clicks the link: refresh the account (and its token, which the database rules read) */
+async function recheck() {
+  if (!LIVE) return verified();
+  const { auth } = await FB();
+  if (!auth.currentUser) return false;
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+  setUser(fromFirebase(auth.currentUser));
+  return verified();
+}
+async function resetPassword(email) {
+  if (!LIVE) return;
+  const { A, auth } = await FB();
+  await A.sendPasswordResetEmail(auth, email);
 }
 
 let pending = null; // confirmation for the code step
@@ -114,6 +148,10 @@ function errText(e) {
   if (/too-many-requests|quota/.test(c)) return t('err.tooMany');
   if (/operation-not-allowed/.test(c)) return t('err.sms');
   if (/billing-not-enabled/.test(c)) return t('err.sms');
+  if (/email-already-in-use/.test(c)) return t('err.emailUsed');
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(c)) return t('err.login');
+  if (/weak-password/.test(c)) return t('err.weak');
+  if (/invalid-email|missing-email/.test(c)) return t('err.email');
   console.warn(e);
   // show the short Firebase code, so a failed sign-in can be reported exactly
   return t('err.generic') + (c ? ` (${c.replace('auth/', '')})` : '');
@@ -199,6 +237,44 @@ const store = {
     await F.deleteDoc(F.doc(db, 'listings', l.id));
   },
 };
+// ---------------------------------------------------------------- leads (call-backs, viewings, assistant) for the admin panel
+const LEAD_KEYS = ['kind', 'name', 'phone', 'email', 'topic', 'date', 'time', 'message', 'property', 'via', 'wish', 'homes', 'lang', 'page', 'at'];
+const demoLeads = () =>
+  ['oltin.callbacks', 'oltin.requests']
+    .flatMap((k) => JSON.parse(localStorage.getItem(k) || '[]'))
+    .map((l, i) => ({ id: 'l' + i, status: 'new', created: Date.parse(l.at) || 0, ...l }));
+/** store a request where the admin panel can read it (anyone may add one; only admins can read them) */
+export async function saveLead(entry) {
+  if (!LIVE) return;
+  const d = { status: 'new', created: Date.now() };
+  for (const k of LEAD_KEYS) if (entry[k] != null && entry[k] !== '') d[k] = String(entry[k]).slice(0, k === 'message' || k === 'wish' ? 1000 : 300);
+  const { F, db } = await FB();
+  await F.addDoc(F.collection(db, 'leads'), d);
+}
+let adminP = null;
+/** an admin is an account whose uid has a document in the "admins" collection (added by hand in the Firebase console) */
+export function isAdmin() {
+  if (!user) return Promise.resolve(false);
+  if (!LIVE) return Promise.resolve(true);
+  return (adminP ||= FB()
+    .then(({ F, db }) => F.getDoc(F.doc(db, 'admins', user.uid)))
+    .then((d) => d.exists())
+    .catch(() => false));
+}
+const leads = {
+  async list() {
+    if (!LIVE) return demoLeads().map((l) => ({ ...l, status: localStorage.getItem('oltin.lead.' + l.id) || l.status }));
+    const { F, db } = await FB();
+    const snap = await F.getDocs(F.query(F.collection(db, 'leads'), F.orderBy('created', 'desc'), F.limit(500)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  },
+  async setStatus(id, status) {
+    if (!LIVE) return localStorage.setItem('oltin.lead.' + id, status);
+    const { F, db } = await FB();
+    await F.updateDoc(F.doc(db, 'leads', id), { status, updated: Date.now() });
+  },
+};
+
 const blobToDataURL = (b) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
 
 /** shrink a photo before upload: long side 2000 px (900 px in the demo), JPEG */
@@ -246,6 +322,7 @@ const ICONS = {
   apple: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9a4.8 4.8 0 0 0-3.8-2c-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9a5 5 0 0 0-4.2 2.6c-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.6 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.3 3-2.5a10 10 0 0 0 1.4-2.8 4.3 4.3 0 0 1-2.3-4.2zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>',
   facebook: '<svg viewBox="0 0 24 24"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>',
   microsoft: '<svg viewBox="0 0 24 24"><path fill="#F25022" d="M2 2h9.5v9.5H2z"/><path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00A4EF" d="M2 12.5h9.5V22H2z"/><path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z"/></svg>',
+  email: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 7 8.5-7"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
 };
 
@@ -275,8 +352,27 @@ function step(name, extra = {}) {
     body.innerHTML = `<span class="auth-mark">Oltin</span><h2 id="authTitle">${t('acc.title')}</h2><p class="auth-p">${t('acc.p')}</p>
       <div class="auth-providers">${ACCOUNT.providers.map((k) => `<button type="button" class="auth-prov" data-prov="${k}">${ICONS[k]}<span>${t('acc.' + k)}</span></button>`).join('')}</div>
       <div class="auth-or"><span>${t('acc.or')}</span></div>
-      <button type="button" class="auth-prov" data-go-phone>${ICONS.phone}<span>${t('acc.phone')}</span></button>
+      <button type="button" class="auth-prov" data-go-email>${ICONS.email}<span>${t('acc.email')}</span></button>
       ${err}<p class="auth-fine">${t('acc.terms')}</p>${demo}`;
+  } else if (name === 'email') {
+    const up = extra.mode === 'up';
+    body.innerHTML = `<span class="auth-mark">Oltin</span><h2 id="authTitle">${t(up ? 'acc.upT' : 'acc.inT')}</h2>
+      <div class="auth-tabs"><button type="button" data-mode="in" class="${up ? '' : 'on'}">${t('acc.inTab')}</button><button type="button" data-mode="up" class="${up ? 'on' : ''}">${t('acc.upTab')}</button></div>
+      <form class="auth-form" data-form="email" data-mode="${up ? 'up' : 'in'}">
+        ${up ? `<label>${t('acc.nameL')}<input name="name" autocomplete="name" maxlength="60"></label>` : ''}
+        <label>${t('acc.emailL')}<input name="email" type="email" autocomplete="email" required value="${esc(extra.email || '')}"></label>
+        <label>${t('acc.passL')}<input name="pass" type="password" minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}" required></label>
+        ${up ? `<p class="auth-hint">${t('acc.passHint')}</p>` : ''}
+        ${err}<button class="btn btn-green" type="submit">${t(up ? 'acc.create' : 'acc.signIn')}</button>
+        <div class="auth-links">${up ? '' : `<button type="button" class="link" data-forgot>${t('acc.forgot')}</button>`}<button type="button" class="link" data-back>← ${t('acc.back')}</button></div>
+      </form>${demo}`;
+    setTimeout(() => $('input', body).focus());
+  } else if (name === 'check') {
+    body.innerHTML = `<span class="auth-ok mail">✉</span><h2 id="authTitle">${t('acc.checkT')}</h2><p class="auth-p">${t('acc.checkP', { email: `<b>${esc(user?.email || '')}</b>` })}</p>
+      ${err}<button type="button" class="btn btn-green" data-recheck>${t('acc.confirmed')}</button>
+      <div class="auth-links"><button type="button" class="link" data-resend-mail disabled></button><button type="button" class="link" data-other>${t('acc.other')}</button></div>
+      <p class="auth-fine">${t('acc.spam')}</p>`;
+    resendTimer(30, '[data-resend-mail]');
   } else if (name === 'phone') {
     body.innerHTML = `<span class="auth-step">1 / 2</span><h2 id="authTitle">${t('acc.phoneT')}</h2><p class="auth-p">${t('acc.phoneP')}</p>
       <form class="auth-form" data-form="phone"><label>${t('acc.phoneL')}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(extra.phone || '+998 ')}" required></label>
@@ -291,15 +387,15 @@ function step(name, extra = {}) {
     setTimeout(() => $('input', body).focus());
     resendTimer(30);
   } else if (name === 'done') {
-    body.innerHTML = `<span class="auth-ok">✓</span><h2 id="authTitle">${t('acc.doneT')}</h2><p class="auth-p">${t('acc.doneP', { phone: `<b>${esc(user.phone)}</b>` })}</p>
+    body.innerHTML = `<span class="auth-ok">✓</span><h2 id="authTitle">${t('acc.doneT')}</h2><p class="auth-p">${t('acc.doneE', { email: `<b>${esc(user.email || user.name)}</b>` })}</p>
       <button type="button" class="btn btn-green" data-auth-done>${t('acc.continue')}</button>`;
   }
   body.dataset.step = name;
 }
-function resendTimer(s) {
+function resendTimer(s, sel = '[data-resend]') {
   clearInterval(resendT);
   const tick = () => {
-    const b = $('[data-resend]', dlg);
+    const b = $(sel, dlg);
     if (!b) return clearInterval(resendT);
     b.disabled = s > 0;
     b.textContent = s > 0 ? t('acc.resendIn', { s }) : t('acc.resend');
@@ -323,7 +419,7 @@ async function onDialogClick(e) {
     busy(true);
     try {
       await signInWith(prov.dataset.prov);
-      step('phone');
+      step(verified() ? 'done' : 'check');
     } catch (err) {
       busy(false);
       showErr(err);
@@ -331,6 +427,46 @@ async function onDialogClick(e) {
     return;
   }
   if (e.target.closest('[data-go-phone]')) return step('phone', { phone: pending?.phone });
+  if (e.target.closest('[data-go-email]')) return step('email', { mode: 'in' });
+  if (e.target.closest('[data-back]')) return step('choose');
+  const mode = e.target.closest('[data-mode]');
+  if (mode && mode.tagName === 'BUTTON') return step('email', { mode: mode.dataset.mode, email: $('[name=email]', dlg)?.value });
+  if (e.target.closest('[data-forgot]')) {
+    const email = $('[name=email]', dlg)?.value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email || '')) return showErr(t('err.email'));
+    try {
+      await resetPassword(email);
+      showErr(t('acc.resetSent', { email }));
+    } catch (err) {
+      showErr(err);
+    }
+    return;
+  }
+  if (e.target.closest('[data-resend-mail]')) {
+    try {
+      await resendLink();
+      resendTimer(30, '[data-resend-mail]');
+    } catch (err) {
+      showErr(err);
+    }
+    return;
+  }
+  if (e.target.closest('[data-other]')) {
+    await signOut();
+    return step('email', { mode: 'up' });
+  }
+  if (e.target.closest('[data-recheck]')) {
+    busy(true);
+    try {
+      if (await recheck()) return step('done');
+      busy(false);
+      showErr(t('acc.notYet'));
+    } catch (err) {
+      busy(false);
+      showErr(err);
+    }
+    return;
+  }
   if (e.target.closest('[data-resend]')) return sendAndShowCode(pending.phone);
   if (e.target.closest('[data-auth-done]')) {
     const then = afterAuth;
@@ -353,6 +489,20 @@ async function sendAndShowCode(phone) {
 async function onDialogSubmit(e) {
   e.preventDefault();
   const f = e.target;
+  if (f.dataset.form === 'email') {
+    const email = f.email.value.trim(), pass = f.pass.value;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return showErr(t('err.email'));
+    if (pass.length < 6) return showErr(t('err.weak'));
+    busy(true);
+    try {
+      await emailAuth(f.dataset.mode, email, pass, f.elements.name?.value?.trim());
+      step(verified() ? 'done' : 'check');
+    } catch (err) {
+      busy(false);
+      showErr(err);
+    }
+    return;
+  }
   if (f.dataset.form === 'phone') {
     let v = f.phone.value.replace(/[\s()-]/g, '');
     if (/^\d{9}$/.test(v)) v = '+998' + v;
@@ -372,12 +522,12 @@ async function onDialogSubmit(e) {
   }
 }
 
-/** open sign-in; `then` runs once the phone is confirmed */
+/** open sign-in; `then` runs once the email is confirmed */
 export function openAuth(then) {
   afterAuth = then || null;
   dialog().hidden = false;
   document.body.classList.add('lock');
-  step(user && !verified() ? 'phone' : 'choose');
+  step(user && !verified() ? 'check' : 'choose');
 }
 function closeAuth() {
   if (!dlg) return;
@@ -460,7 +610,7 @@ function formHTML(plan) {
       </div></fieldset>
       <fieldset><legend>${t('form.you')}</legend><div class="grid2">
         <label>${t('form.fullName')}<input name="name" required maxlength="80" autocomplete="name" value="${esc(user?.name || '')}"></label>
-        <label>${t('form.phoneL')}<input name="phone" type="tel" required readonly value="${esc(user?.phone || '')}"></label>
+        <label>${t('form.phoneL')}<input name="phone" type="tel" inputmode="tel" required maxlength="20" autocomplete="tel" value="${esc(user?.phone || '+998 ')}"></label>
         <label>${t('form.tg')}<input name="tg" maxlength="40" placeholder="@username"></label>
       </div>
       <label class="check"><input type="checkbox" name="owner" required><span>${t('form.owner')}</span></label></fieldset>
@@ -515,10 +665,11 @@ function bindForm(view, plan) {
       return;
     }
     const v = Object.fromEntries(new FormData(form));
+    if (digits(v.phone).length < 9) return say(t('err.phone'));
     const data = {
       plan, type: TYPES.includes(v.type) ? v.type : 'Villa', title: v.title.trim(), district: v.district.trim(), address: v.address.trim(),
       price: +v.price, area: +v.area, plot: +v.plot || 0, beds: +v.beds, baths: +v.baths, levels: +v.levels, desc: v.desc.trim(),
-      name: v.name.trim(), phone: user.phone, tg: tgName(v.tg),
+      name: v.name.trim(), phone: v.phone.replace(/[^\d+]/g, '').slice(0, 16), tg: tgName(v.tg),
     };
     const btn = $('button[type=submit]', form);
     btn.disabled = true;
@@ -603,7 +754,8 @@ export const ACCOUNT_PAGES = {
           $('#myList', view).innerHTML = `<div class="own-empty"><p>${t('acc.p')}</p><button class="btn btn-green" data-open-auth>${t('acc.signIn')}</button></div>`;
           return;
         }
-        $('#myWho', view).innerHTML = `<span>${t('acc.welcome', { name: esc(user.name || user.phone) })}</span><button class="btn btn-ghost" data-sign-out>${t('acc.signOut')}</button>`;
+        $('#myWho', view).innerHTML = `<span>${t('acc.welcome', { name: esc(user.name || user.email || user.phone) })}</span><a class="btn btn-ghost" href="#/admin" data-admin-link hidden>Admin</a><button class="btn btn-ghost" data-sign-out>${t('acc.signOut')}</button>`;
+        isAdmin().then((a) => a && $('[data-admin-link]', view)?.removeAttribute('hidden'));
         const mine = await store.listMine();
         $('#myList', view).innerHTML = mine.length
           ? `<div class="my-list">${mine.map((l) => `<div class="my-row"><img src="${esc(l.photos[0])}" alt=""><div><b>${esc(l.title)}</b><span>${planName(l.plan)} · ${usd(l.price)}</span>${statusText(l)}</div>
@@ -612,6 +764,90 @@ export const ACCOUNT_PAGES = {
           : `<div class="own-empty"><p>${t('my.none')}</p><a class="btn btn-green" href="#/sell">${t('my.new')}</a></div>`;
         view._mine = mine;
       };
+      view._paint = paint;
+      await paint();
+    },
+  },
+  admin: {
+    plain: true,
+    html: () => `<section class="adm"><div class="adm-head"><div><span class="eyebrow">Oltin</span><h1>Admin panel</h1><p>Call-back requests, booked viewings and assistant chats.</p></div><div id="admWho"></div></div><div id="admBody">${loading}</div></section>`,
+    async bind(view) {
+      const body = $('#admBody', view);
+      let all = [], filter = 'all', q = '';
+      const KIND = { callback: 'Call-back', viewing: 'Viewing', assistant: 'Assistant' };
+      const kindOf = (l) => (l.via === 'assistant' ? 'assistant' : l.kind === 'viewing' ? 'viewing' : 'callback');
+      const when = (l) => new Date(l.created || Date.parse(l.at) || 0).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const home = (id) => PROPERTIES.find((p) => p.id === id);
+      const STAT = ['new', 'called', 'booked', 'done', 'lost'];
+      const paintList = () => {
+        const rows = all.filter((l) => (filter === 'all' || l.status === filter || kindOf(l) === filter) && (!q || JSON.stringify(l).toLowerCase().includes(q)));
+        const n = (f) => all.filter(f).length;
+        $('#admList', view).innerHTML = rows.length
+          ? `<div class="adm-table" role="table">${rows
+              .map((l) => {
+                const h = home(l.property);
+                const detail = [l.date && l.time ? `📅 ${l.date} · ${l.time}` : '', l.topic && `Topic: ${l.topic}`, l.wish && `Wants: ${l.wish}`, l.message, l.email && `✉ ${l.email}`].filter(Boolean).map(esc).join('<br>');
+                return `<div class="adm-row s-${esc(l.status)}" role="row">
+                  <span class="adm-when">${when(l)}</span>
+                  <span class="adm-kind k-${kindOf(l)}">${KIND[kindOf(l)]}</span>
+                  <span class="adm-who"><b>${esc(l.name || '—')}</b><a href="tel:${esc((l.phone || '').replace(/[^\d+]/g, ''))}">${esc(l.phone || '')}</a></span>
+                  <span class="adm-home">${h ? `<a href="#/home/${h.id}">${esc(h.title)}</a>` : '—'}</span>
+                  <span class="adm-det">${detail || '<i>—</i>'}</span>
+                  <select data-lead="${esc(l.id)}" aria-label="Status">${STAT.map((s) => `<option ${s === l.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+                </div>`;
+              })
+              .join('')}</div>`
+          : '<div class="own-empty"><p>No requests here yet.</p></div>';
+        view.querySelectorAll('[data-f]').forEach((b) => b.classList.toggle('on', b.dataset.f === filter));
+        $('#admStats', view).innerHTML = [
+          ['Total', all.length], ['New', n((l) => l.status === 'new')], ['Called', n((l) => l.status === 'called')],
+          ['Viewings', n((l) => kindOf(l) === 'viewing')], ['Assistant', n((l) => kindOf(l) === 'assistant')], ['Today', n((l) => Date.now() - (l.created || 0) < DAY)],
+        ].map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join('');
+      };
+      const paint = async () => {
+        if (!user) {
+          $('#admWho', view).innerHTML = '';
+          body.innerHTML = `<div class="own-empty"><p>Sign in with the admin account to see requests.</p><button class="btn btn-green" data-open-auth>${t('acc.signIn')}</button></div>`;
+          return;
+        }
+        $('#admWho', view).innerHTML = `<span>${esc(user.email || user.name)}</span><button class="btn btn-ghost" data-sign-out>${t('acc.signOut')}</button>`;
+        if (!(await isAdmin())) {
+          body.innerHTML = `<div class="adm-setup"><h2>This account is not an admin yet</h2>
+            <p>To make it one, open the Firebase console → <b>Firestore Database</b> → <b>Data</b> → <b>+ Start collection</b>.</p>
+            <ol><li>Collection ID: <code>admins</code></li><li>Document ID: <code id="admUid">${esc(user.uid)}</code> <button class="link" data-copy-uid>copy</button></li><li>Add a field <code>role</code> = <code>admin</code>, then <b>Save</b>, and reload this page.</li></ol></div>`;
+          return;
+        }
+        body.innerHTML = `<div class="adm-stats" id="admStats"></div>
+          <div class="adm-bar"><div class="adm-filters">${['all', 'new', 'called', 'booked', 'done', 'callback', 'viewing', 'assistant'].map((f) => `<button data-f="${f}">${f}</button>`).join('')}</div>
+          <input type="search" placeholder="Search name, phone, home…" id="admQ"><button class="btn btn-ghost" data-refresh>Refresh</button></div><div id="admList">${loading}</div>`;
+        try {
+          all = await leads.list();
+        } catch (e) {
+          console.warn(e);
+          $('#admList', view).innerHTML = `<div class="own-empty"><p>Could not load requests (${esc(e.code || e.message)}). Check that the latest database rules are published.</p></div>`;
+          return;
+        }
+        paintList();
+      };
+      body.addEventListener('click', async (e) => {
+        const f = e.target.closest('[data-f]');
+        if (f) return (filter = f.dataset.f), paintList();
+        if (e.target.closest('[data-refresh]')) return paint();
+        if (e.target.closest('[data-copy-uid]')) return navigator.clipboard?.writeText(user.uid).then(() => ctx?.toast?.('Copied'));
+      });
+      body.addEventListener('input', (e) => e.target.id === 'admQ' && ((q = e.target.value.trim().toLowerCase()), paintList()));
+      body.addEventListener('change', async (e) => {
+        const sel = e.target.closest('[data-lead]');
+        if (!sel) return;
+        const l = all.find((x) => x.id === sel.dataset.lead);
+        try {
+          await leads.setStatus(l.id, sel.value);
+          l.status = sel.value;
+          paintList();
+        } catch (err) {
+          ctx?.toast?.('Could not save: ' + (err.code || err.message));
+        }
+      });
       view._paint = paint;
       await paint();
     },
@@ -682,8 +918,8 @@ export async function initAccount(c) {
     paintButton();
   }
   watchers.add(() => {
-    const m = location.hash.match(/^#\/(account|sell\/\w+)/);
-    if (m && m[1] === 'account') $('#pageView')._paint?.();
+    const m = location.hash.match(/^#\/(account|admin|sell\/\w+)/);
+    if (m && (m[1] === 'account' || m[1] === 'admin')) $('#pageView')?._paint?.();
   });
   renderOwners();
 }
