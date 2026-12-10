@@ -1,0 +1,677 @@
+// Owner accounts: sign-in (Google, Apple, Facebook, Microsoft or phone), an SMS code to confirm the phone,
+// Pro / Pro+ plans, the listing form with photos, Payme / Click checkout and the "From owners" listings.
+//
+// With ACCOUNT.firebase filled in (src/data.js) it uses Firebase Auth, Firestore and Storage.
+// Left empty, it runs as a clearly marked demo: nothing leaves the browser and no SMS is sent.
+// A listing becomes "live" only when payment is confirmed; in live mode that is done by the server
+// (see server/PAYMENTS.md), never by the browser.
+import { ACCOUNT, PROPERTIES, UZS_RATE } from './data.js';
+import { t, getLang, applyStatic } from './i18n.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const LIVE = !!ACCOUNT.firebase.apiKey;
+const TYPES = ['Villa', 'Mansion', 'Penthouse', 'Apartment', 'Townhouse'];
+const DISTRICTS = [...new Set(PROPERTIES.map((p) => p.district))].sort();
+const DAY = 864e5;
+
+const planName = (k) => t('plan.' + k);
+const som = (v) => `${new Intl.NumberFormat(getLang() === 'en' ? 'en-US' : 'ru-RU').format(v)} ${getLang() === 'ru' ? 'сум' : 'so‘m'}`;
+const usd = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
+const uzs = (v) => `≈ ${new Intl.NumberFormat('ru-RU').format(Math.round((v * UZS_RATE) / 1e6))} ${t('m.mlnUZS')}`;
+const date = (ms) => new Date(ms).toLocaleDateString(getLang() === 'uz' ? 'uz-Latn-UZ' : getLang(), { day: 'numeric', month: 'long' });
+const digits = (s) => String(s || '').replace(/\D/g, '');
+const tgName = (s) => (String(s || '').trim().replace(/^@|^https?:\/\/t\.me\//, '').match(/^[A-Za-z0-9_]{4,32}$/) || [''])[0];
+
+let ctx = null; // { toast }
+let user = null; // { uid, name, email, phone, provider }
+const watchers = new Set();
+const verified = () => !!user?.phone;
+
+// ---------------------------------------------------------------- Firebase (loaded only when needed)
+let fbP = null;
+function FB() {
+  return (fbP ||= Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore'), import('firebase/storage')]).then(([app, A, F, S]) => {
+    const a = app.initializeApp(ACCOUNT.firebase);
+    const auth = A.getAuth(a);
+    auth.languageCode = getLang();
+    return { A, F, S, auth, db: F.getFirestore(a), st: S.getStorage(a) };
+  }));
+}
+
+// ---------------------------------------------------------------- auth
+const demoUser = () => JSON.parse(localStorage.getItem('oltin.user') || 'null');
+function setUser(u) {
+  user = u;
+  if (!LIVE) u ? localStorage.setItem('oltin.user', JSON.stringify(u)) : localStorage.removeItem('oltin.user');
+  watchers.forEach((fn) => fn(user));
+  paintButton();
+}
+const fromFirebase = (u) => u && { uid: u.uid, name: u.displayName || u.phoneNumber || u.email || '', email: u.email || '', phone: u.phoneNumber || '', provider: u.providerData[0]?.providerId || 'phone' };
+
+const PROVIDER = {
+  google: (A) => new A.GoogleAuthProvider(),
+  apple: (A) => { const p = new A.OAuthProvider('apple.com'); p.addScope('name'); p.addScope('email'); return p; },
+  facebook: (A) => new A.FacebookAuthProvider(),
+  microsoft: (A) => new A.OAuthProvider('microsoft.com'),
+};
+
+async function signInWith(kind) {
+  if (!LIVE) return setUser({ uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: '', email: '', phone: '', provider: kind });
+  const { A, auth } = await FB();
+  const p = PROVIDER[kind](A);
+  try {
+    await A.signInWithPopup(auth, p);
+  } catch (e) {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') return A.signInWithRedirect(auth, p);
+    throw e;
+  }
+  setUser(fromFirebase(auth.currentUser));
+}
+
+let pending = null; // confirmation for the code step
+let captcha = null;
+async function sendCode(phone) {
+  if (!LIVE) {
+    pending = { code: String(Math.floor(100000 + Math.random() * 900000)), phone };
+    return pending.code;
+  }
+  const { A, auth } = await FB();
+  captcha ||= new A.RecaptchaVerifier(auth, 'authCaptcha', { size: 'invisible' });
+  pending = auth.currentUser ? await A.linkWithPhoneNumber(auth.currentUser, phone, captcha) : await A.signInWithPhoneNumber(auth, phone, captcha);
+  pending.phone = phone;
+  return null;
+}
+async function confirmCode(code) {
+  if (!LIVE) {
+    if (code !== pending?.code) throw { code: 'auth/invalid-verification-code' };
+    return setUser({ ...(user || { uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: '', email: '', provider: 'phone' }), phone: pending.phone });
+  }
+  const { auth } = await FB();
+  await pending.confirm(code);
+  await auth.currentUser.reload();
+  setUser(fromFirebase(auth.currentUser));
+}
+export async function signOut() {
+  if (LIVE) await (await FB()).A.signOut((await FB()).auth);
+  setUser(null);
+  if (/^#\/(account|sell\/)/.test(location.hash)) location.hash = '#/sell';
+}
+function errText(e) {
+  const c = e?.code || '';
+  if (/popup-closed|cancelled-popup/.test(c)) return t('err.popup');
+  if (/invalid-phone/.test(c)) return t('err.phone');
+  if (/invalid-verification-code|code-expired/.test(c)) return t('err.code');
+  if (/too-many-requests|quota/.test(c)) return t('err.tooMany');
+  console.warn(e);
+  return t('err.generic');
+}
+
+// ---------------------------------------------------------------- listings store
+const demoList = () => JSON.parse(localStorage.getItem('oltin.listings') || '[]');
+const demoSave = (l) => localStorage.setItem('oltin.listings', JSON.stringify(l));
+const isLive = (l) => l.status === 'live' && (l.expires || 0) > Date.now();
+const order = (a, b) => (b.plan === 'proplus') - (a.plan === 'proplus') || b.created - a.created;
+
+const store = {
+  async listLive() {
+    if (!LIVE) return demoList().filter(isLive).sort(order);
+    const { F, db } = await FB();
+    const snap = await F.getDocs(F.query(F.collection(db, 'listings'), F.where('status', '==', 'live'), F.limit(120)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(isLive).sort(order);
+  },
+  async listMine() {
+    if (!user) return [];
+    if (!LIVE) return demoList().filter((l) => l.uid === user.uid).sort((a, b) => b.created - a.created);
+    const { F, db } = await FB();
+    const snap = await F.getDocs(F.query(F.collection(db, 'listings'), F.where('uid', '==', user.uid)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.created - a.created);
+  },
+  async get(id) {
+    if (!LIVE) return demoList().find((l) => l.id === id) || null;
+    const { F, db } = await FB();
+    try {
+      const d = await F.getDoc(F.doc(db, 'listings', id));
+      return d.exists() ? { id: d.id, ...d.data() } : null;
+    } catch {
+      return null;
+    }
+  },
+  async create(data, blobs, onProgress) {
+    if (!LIVE) {
+      const photos = [];
+      for (let i = 0; i < blobs.length; i++) {
+        photos.push(await blobToDataURL(blobs[i]));
+        onProgress((i + 1) / blobs.length);
+      }
+      const l = { ...data, id: 'd' + Date.now().toString(36), photos, uid: user.uid, status: 'unpaid', created: Date.now() };
+      try {
+        demoSave([...demoList(), l]);
+      } catch {
+        l.photos = l.photos.slice(0, 3); // browser storage is small in the demo
+        demoSave([...demoList(), l]);
+      }
+      return l.id;
+    }
+    const { F, S, db, st } = await FB();
+    const ref = F.doc(F.collection(db, 'listings'));
+    const done = new Array(blobs.length).fill(0);
+    const paths = blobs.map((_, i) => `listings/${user.uid}/${ref.id}/${String(i).padStart(2, '0')}.jpg`);
+    const photos = await Promise.all(
+      blobs.map(
+        (b, i) =>
+          new Promise((res, rej) => {
+            const task = S.uploadBytesResumable(S.ref(st, paths[i]), b, { contentType: 'image/jpeg' });
+            task.on('state_changed', (s) => {
+              done[i] = s.bytesTransferred / s.totalBytes;
+              onProgress(done.reduce((a, c) => a + c, 0) / blobs.length);
+            }, rej, () => S.getDownloadURL(task.snapshot.ref).then(res, rej));
+          }),
+      ),
+    );
+    await F.setDoc(ref, { ...data, photos, paths, uid: user.uid, status: 'unpaid', created: Date.now() });
+    return ref.id;
+  },
+  async markPaidDemo(id) {
+    const all = demoList();
+    const l = all.find((x) => x.id === id);
+    if (!l) return;
+    l.status = 'live';
+    l.expires = Date.now() + ACCOUNT.plans[l.plan].days * DAY;
+    demoSave(all);
+  },
+  async remove(l) {
+    if (!LIVE) return demoSave(demoList().filter((x) => x.id !== l.id));
+    const { F, S, db, st } = await FB();
+    await Promise.all((l.paths || []).map((p) => S.deleteObject(S.ref(st, p)).catch(() => {})));
+    await F.deleteDoc(F.doc(db, 'listings', l.id));
+  },
+};
+const blobToDataURL = (b) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+/** shrink a photo before upload: long side 2000 px (900 px in the demo), JPEG */
+async function shrink(file) {
+  const max = LIVE ? 2000 : 900;
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close?.();
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', LIVE ? 0.86 : 0.72));
+}
+
+// ---------------------------------------------------------------- payment links
+function payLinks(l) {
+  const sum = ACCOUNT.plans[l.plan].price;
+  const back = `${location.origin}${location.pathname}#/account`;
+  const out = [];
+  // Payme checkout: the account field ("order_id") must match the one set in the Payme merchant cabinet
+  if (ACCOUNT.payme.merchant) out.push(['payme', `https://checkout.paycom.uz/${btoa(`m=${ACCOUNT.payme.merchant};ac.order_id=${l.id};a=${sum * 100};c=${back}`)}`]);
+  if (ACCOUNT.click.service && ACCOUNT.click.merchant)
+    out.push(['click', `https://my.click.uz/services/pay?service_id=${ACCOUNT.click.service}&merchant_id=${ACCOUNT.click.merchant}&amount=${sum}&transaction_param=${encodeURIComponent(l.id)}&return_url=${encodeURIComponent(back)}`]);
+  return out;
+}
+function payHTML(l) {
+  const links = payLinks(l);
+  return `<div class="pay">
+    <h2>${t('pay.h')}</h2>
+    <div class="pay-row"><span>${esc(l.title)} · ${planName(l.plan)} · ${t('sell.month')}</span><b>${som(ACCOUNT.plans[l.plan].price)}</b></div>
+    <div class="pay-row total"><span>${t('pay.total')}</span><b>${som(ACCOUNT.plans[l.plan].price)}</b></div>
+    <div class="pay-btns">
+      ${links.map(([k, href]) => `<a class="btn pay-${k}" href="${esc(href)}" rel="noopener">${t('pay.' + k)}</a>`).join('')}
+      ${!links.length ? `<p class="pay-note">${t('pay.notSet')}</p>` : ''}
+      ${!LIVE ? `<button class="btn btn-ghost" data-demo-pay="${esc(l.id)}">${t('pay.demo')}</button>` : ''}
+    </div>
+    <p class="fine">${t('pay.after')}</p>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- sign-in dialog
+const ICONS = {
+  google: '<svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.6 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.8 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1-3.7 1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.1a11 11 0 0 0 0 9.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7.1l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>',
+  apple: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9a4.8 4.8 0 0 0-3.8-2c-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9a5 5 0 0 0-4.2 2.6c-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.1 2.6 1.3-.1 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8 1.4 0 2.2-1.3 3-2.5a10 10 0 0 0 1.4-2.8 4.3 4.3 0 0 1-2.3-4.2zM13.9 5c.7-.8 1.2-2 1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.9-1.4z"/></svg>',
+  facebook: '<svg viewBox="0 0 24 24"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>',
+  microsoft: '<svg viewBox="0 0 24 24"><path fill="#F25022" d="M2 2h9.5v9.5H2z"/><path fill="#7FBA00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00A4EF" d="M2 12.5h9.5V22H2z"/><path fill="#FFB900" d="M12.5 12.5H22V22h-9.5z"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
+};
+
+let dlg = null, afterAuth = null, resendT = 0;
+function dialog() {
+  if (dlg) return dlg;
+  dlg = document.createElement('div');
+  dlg.className = 'auth';
+  dlg.hidden = true;
+  dlg.innerHTML = `<div class="auth-bg" data-auth-close></div>
+    <div class="auth-panel" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <button class="x" data-auth-close aria-label="Close">×</button>
+      <div class="auth-body"></div>
+      <div id="authCaptcha"></div>
+    </div>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener('click', onDialogClick);
+  dlg.addEventListener('submit', onDialogSubmit);
+  addEventListener('keydown', (e) => e.key === 'Escape' && !dlg.hidden && closeAuth());
+  return dlg;
+}
+function step(name, extra = {}) {
+  const body = $('.auth-body', dialog());
+  const demo = !LIVE ? `<p class="auth-demo">${t('acc.demo')}</p>` : '';
+  const err = `<p class="auth-err" role="alert" hidden></p>`;
+  if (name === 'choose') {
+    body.innerHTML = `<span class="auth-mark">Oltin</span><h2 id="authTitle">${t('acc.title')}</h2><p class="auth-p">${t('acc.p')}</p>
+      <div class="auth-providers">${ACCOUNT.providers.map((k) => `<button type="button" class="auth-prov" data-prov="${k}">${ICONS[k]}<span>${t('acc.' + k)}</span></button>`).join('')}</div>
+      <div class="auth-or"><span>${t('acc.or')}</span></div>
+      <button type="button" class="auth-prov" data-go-phone>${ICONS.phone}<span>${t('acc.phone')}</span></button>
+      ${err}<p class="auth-fine">${t('acc.terms')}</p>${demo}`;
+  } else if (name === 'phone') {
+    body.innerHTML = `<span class="auth-step">1 / 2</span><h2 id="authTitle">${t('acc.phoneT')}</h2><p class="auth-p">${t('acc.phoneP')}</p>
+      <form class="auth-form" data-form="phone"><label>${t('acc.phoneL')}<input name="phone" type="tel" inputmode="tel" autocomplete="tel" value="${esc(extra.phone || '+998 ')}" required></label>
+      ${err}<button class="btn btn-green" type="submit">${t('acc.send')}</button></form>${demo}`;
+    setTimeout(() => { const i = $('input', body); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
+  } else if (name === 'code') {
+    body.innerHTML = `<span class="auth-step">2 / 2</span><h2 id="authTitle">${t('acc.codeT')}</h2><p class="auth-p">${t('acc.codeP', { phone: `<b>${esc(extra.phone)}</b>` })}</p>
+      <form class="auth-form" data-form="code"><label>${t('acc.codeL')}<input class="auth-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      ${extra.demoCode ? `<p class="auth-democode">${t('acc.demoCode', { code: extra.demoCode })}</p>` : ''}
+      ${err}<button class="btn btn-green" type="submit">${t('acc.verify')}</button>
+      <div class="auth-links"><button type="button" class="link" data-resend disabled></button><button type="button" class="link" data-go-phone>${t('acc.change')}</button></div></form>`;
+    setTimeout(() => $('input', body).focus());
+    resendTimer(30);
+  } else if (name === 'done') {
+    body.innerHTML = `<span class="auth-ok">✓</span><h2 id="authTitle">${t('acc.doneT')}</h2><p class="auth-p">${t('acc.doneP', { phone: `<b>${esc(user.phone)}</b>` })}</p>
+      <button type="button" class="btn btn-green" data-auth-done>${t('acc.continue')}</button>`;
+  }
+  body.dataset.step = name;
+}
+function resendTimer(s) {
+  clearInterval(resendT);
+  const tick = () => {
+    const b = $('[data-resend]', dlg);
+    if (!b) return clearInterval(resendT);
+    b.disabled = s > 0;
+    b.textContent = s > 0 ? t('acc.resendIn', { s }) : t('acc.resend');
+    if (s-- <= 0) clearInterval(resendT);
+  };
+  tick();
+  resendT = setInterval(tick, 1000);
+}
+function showErr(e) {
+  const p = $('.auth-err', dlg);
+  if (!p) return;
+  p.textContent = typeof e === 'string' ? e : errText(e);
+  p.hidden = false;
+}
+const busy = (on) => dlg.querySelectorAll('button, input').forEach((b) => (b.disabled = on));
+
+async function onDialogClick(e) {
+  if (e.target.closest('[data-auth-close]')) return closeAuth();
+  const prov = e.target.closest('[data-prov]');
+  if (prov) {
+    busy(true);
+    try {
+      await signInWith(prov.dataset.prov);
+      step('phone');
+    } catch (err) {
+      busy(false);
+      showErr(err);
+    }
+    return;
+  }
+  if (e.target.closest('[data-go-phone]')) return step('phone', { phone: pending?.phone });
+  if (e.target.closest('[data-resend]')) return sendAndShowCode(pending.phone);
+  if (e.target.closest('[data-auth-done]')) {
+    const then = afterAuth;
+    closeAuth();
+    then?.();
+  }
+}
+async function sendAndShowCode(phone) {
+  busy(true);
+  try {
+    const demoCode = await sendCode(phone);
+    step('code', { phone, demoCode });
+  } catch (err) {
+    busy(false);
+    showErr(err);
+    captcha?.clear?.();
+    captcha = null;
+  }
+}
+async function onDialogSubmit(e) {
+  e.preventDefault();
+  const f = e.target;
+  if (f.dataset.form === 'phone') {
+    let v = f.phone.value.replace(/[\s()-]/g, '');
+    if (/^\d{9}$/.test(v)) v = '+998' + v;
+    if (/^998\d{9}$/.test(v)) v = '+' + v;
+    if (!/^\+\d{10,15}$/.test(v)) return showErr(t('err.phone'));
+    return sendAndShowCode(v);
+  }
+  if (f.dataset.form === 'code') {
+    busy(true);
+    try {
+      await confirmCode(f.code.value.trim());
+      step('done');
+    } catch (err) {
+      busy(false);
+      showErr(err);
+    }
+  }
+}
+
+/** open sign-in; `then` runs once the phone is confirmed */
+export function openAuth(then) {
+  afterAuth = then || null;
+  dialog().hidden = false;
+  document.body.classList.add('lock');
+  step(user && !verified() ? 'phone' : 'choose');
+}
+function closeAuth() {
+  if (!dlg) return;
+  dlg.hidden = true;
+  clearInterval(resendT);
+  afterAuth = null;
+  if (!$('#modal') || $('#modal').hidden) document.body.classList.remove('lock');
+}
+const requireAuth = (then) => (verified() ? then() : openAuth(then));
+
+// ---------------------------------------------------------------- header button
+function paintButton() {
+  const b = $('#acctBtn');
+  if (!b) return;
+  const initials = (user?.name || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  b.innerHTML = verified()
+    ? `<span class="acct-ava">${esc(initials || '✓')}</span><span class="acct-t">${t('acc.account')}</span>`
+    : `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2"/></svg><span class="acct-t">${t('acc.signIn')}</span>`;
+}
+
+// ---------------------------------------------------------------- cards and sections
+function card(l, big = false) {
+  const plus = l.plan === 'proplus';
+  return `<a class="own-card${big ? ' big' : ''}" href="#/owner/${esc(l.id)}">
+    <div class="own-ph"><img src="${esc(l.photos[0])}" alt="${esc(l.title)}" loading="lazy">${plus ? '<span class="own-badge">Pro+</span>' : ''}<span class="own-n">${l.photos.length}</span></div>
+    <div class="own-tx"><span class="own-loc">${esc(l.district)} · ${t('type.' + l.type)}</span><b>${esc(l.title)}</b>
+      <span class="own-pr">${usd(l.price)} <small>${uzs(l.price)}</small></span>
+      <span class="own-meta">${l.area} ${getLang() === 'ru' ? 'м²' : 'm²'} · ${l.beds} ${t('form.beds').toLowerCase()} · ${l.levels} ${t('form.levels').toLowerCase()}</span></div>
+  </a>`;
+}
+export async function renderOwners() {
+  const host = $('#ownersHost');
+  if (!host) return;
+  let list = [];
+  try {
+    list = (await store.listLive()).filter((l) => l.plan === 'proplus').slice(0, 6);
+  } catch (e) {
+    console.warn(e);
+  }
+  host.innerHTML = `<div class="sec-head own-head"><div><span class="eyebrow">${t('sell.eyebrow')}</span><h2>${t('own.title')}</h2><p>${t('own.p')}</p></div>
+      <div class="own-actions"><a class="btn btn-ghost" href="#/owners">${t('own.all')}</a><a class="btn btn-green" href="#/sell">${t('own.cta')} <span class="arr">→</span></a></div></div>
+    ${list.length ? `<div class="own-grid">${list.map((l, i) => card(l, i === 0)).join('')}</div>` : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-green" href="#/sell">${t('own.cta')}</a></div>`}`;
+}
+
+// ---------------------------------------------------------------- pages (#/sell, #/sell/<plan>, #/account, #/owners, #/owner/<id>)
+const planCard = (k) => {
+  const p = ACCOUNT.plans[k];
+  const n = k === 'pro' ? 4 : 6;
+  return `<div class="plan${k === 'proplus' ? ' plus' : ''}">
+    ${k === 'proplus' ? `<span class="plan-tag">${t('sell.popular')}</span>` : ''}
+    <h3>${planName(k)}</h3>
+    <div class="plan-price"><b>${som(p.price)}</b><span>${t('sell.month')}</span></div>
+    <ul>${Array.from({ length: n }, (_, i) => `<li>${t(`plan.${k}.${i + 1}`, { n: p.photos })}</li>`).join('')}</ul>
+    <a class="btn ${k === 'proplus' ? 'btn-green' : 'btn-ghost'}" href="#/sell/${k}">${t('sell.choose', { plan: planName(k) })}</a>
+  </div>`;
+};
+
+function formHTML(plan) {
+  const P = ACCOUNT.plans[plan];
+  const num = (n, l, o = {}) => `<label>${t(l)}<input name="${n}" type="number" inputmode="numeric" min="${o.min ?? 1}" ${o.max ? `max="${o.max}"` : ''} ${o.req === false ? '' : 'required'} value="${o.v ?? ''}"></label>`;
+  return `<section class="sell-form-page">
+    <a class="back" href="#/sell">← ${t('nav.sell')}</a>
+    <h1>${t('form.h1', { plan: planName(plan) })}</h1>
+    <form class="sell-form" id="sellForm" novalidate>
+      <fieldset><legend>${t('form.photos')}</legend><p class="hint">${t('form.photosP', { n: P.photos })}</p>
+        <label class="drop" id="drop"><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden id="files"><span>${t('form.drop')}</span></label>
+        <div class="up-thumbs" id="thumbs"></div></fieldset>
+      <fieldset><legend>${t('form.home')}</legend><div class="grid2">
+        <label>${t('form.type')}<select name="type">${TYPES.map((k) => `<option value="${k}">${t('type.' + k)}</option>`).join('')}</select></label>
+        <label>${t('form.district')}<input name="district" list="districtList" required maxlength="60"><datalist id="districtList">${DISTRICTS.map((d) => `<option value="${esc(d)}">`).join('')}</datalist></label>
+        <label class="wide">${t('form.titleL')}<input name="title" required maxlength="80" placeholder="${esc(t('form.titlePh'))}"></label>
+        <label class="wide">${t('form.address')}<input name="address" maxlength="120" autocomplete="street-address"></label>
+        <label>${t('form.price')}<input name="price" type="number" inputmode="numeric" min="1000" step="1000" required><small class="uzs" id="uzsOut"></small></label>
+        ${num('area', 'form.area', { min: 20 })}
+        ${num('plot', 'form.plot', { req: false, min: 0 })}
+        ${num('beds', 'form.beds', { max: 30 })}
+        ${num('baths', 'form.baths', { max: 30 })}
+        ${num('levels', 'form.levels', { max: 80, v: 1 })}
+        <label class="wide">${t('form.desc')}<textarea name="desc" rows="5" maxlength="3000" required placeholder="${esc(t('form.descPh'))}"></textarea></label>
+      </div></fieldset>
+      <fieldset><legend>${t('form.you')}</legend><div class="grid2">
+        <label>${t('form.fullName')}<input name="name" required maxlength="80" autocomplete="name" value="${esc(user?.name || '')}"></label>
+        <label>${t('form.phoneL')}<input name="phone" type="tel" required readonly value="${esc(user?.phone || '')}"></label>
+        <label>${t('form.tg')}<input name="tg" maxlength="40" placeholder="@username"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="owner" required><span>${t('form.owner')}</span></label></fieldset>
+      <p class="form-err" role="alert" hidden></p>
+      <button class="btn btn-green big" type="submit">${t('form.next')} <span class="arr">→</span></button>
+    </form>
+    <div id="payHost"></div>
+  </section>`;
+}
+
+function bindForm(view, plan) {
+  const P = ACCOUNT.plans[plan];
+  const form = $('#sellForm', view);
+  const files = [];
+  const thumbs = $('#thumbs', view);
+  const err = $('.form-err', view);
+  const say = (m) => ((err.textContent = m), (err.hidden = !m), m && err.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  const paint = () => {
+    thumbs.innerHTML = files.map((f, i) => `<figure class="thumb"><img src="${f.url}" alt="">${i === 0 ? `<span class="cover">${t('form.cover')}</span>` : `<button type="button" data-cover="${i}">${t('form.cover')}</button>`}<button type="button" class="rm" data-rm="${i}" aria-label="${t('form.remove')}">×</button></figure>`).join('');
+  };
+  const add = (list) => {
+    for (const f of list) {
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) continue;
+      if (files.length >= P.photos) {
+        say(t('form.tooMany', { n: P.photos, plan: planName(plan) }));
+        break;
+      }
+      files.push({ file: f, url: URL.createObjectURL(f) });
+    }
+    paint();
+  };
+  $('#files', view).addEventListener('change', (e) => (add(e.target.files), (e.target.value = '')));
+  const drop = $('#drop', view);
+  drop.addEventListener('dragover', (e) => (e.preventDefault(), drop.classList.add('over')));
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => (e.preventDefault(), drop.classList.remove('over'), add(e.dataTransfer.files)));
+  thumbs.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-rm]');
+    const cv = e.target.closest('[data-cover]');
+    if (rm) URL.revokeObjectURL(files.splice(+rm.dataset.rm, 1)[0].url);
+    if (cv) files.unshift(files.splice(+cv.dataset.cover, 1)[0]);
+    paint();
+  });
+  form.price.addEventListener('input', () => ($('#uzsOut', view).textContent = +form.price.value ? uzs(+form.price.value) : ''));
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    say('');
+    if (files.length < ACCOUNT.minPhotos) return say(t('form.need', { n: ACCOUNT.minPhotos }));
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+    const v = Object.fromEntries(new FormData(form));
+    const data = {
+      plan, type: TYPES.includes(v.type) ? v.type : 'Villa', title: v.title.trim(), district: v.district.trim(), address: v.address.trim(),
+      price: +v.price, area: +v.area, plot: +v.plot || 0, beds: +v.beds, baths: +v.baths, levels: +v.levels, desc: v.desc.trim(),
+      name: v.name.trim(), phone: user.phone, tg: tgName(v.tg),
+    };
+    const btn = $('button[type=submit]', form);
+    btn.disabled = true;
+    try {
+      const blobs = [];
+      for (const f of files) blobs.push(await shrink(f.file));
+      const id = await store.create(data, blobs, (k) => (btn.textContent = t('form.saving', { n: Math.round(k * 100) })));
+      form.hidden = true;
+      $('#payHost', view).innerHTML = payHTML({ ...data, id });
+      $('#payHost', view).scrollIntoView({ behavior: 'smooth' });
+    } catch (err2) {
+      console.warn(err2);
+      btn.disabled = false;
+      btn.innerHTML = `${t('form.next')} <span class="arr">→</span>`;
+      say(t('err.generic'));
+    }
+  });
+}
+
+function detailHTML(l) {
+  const plus = l.plan === 'proplus';
+  const wa = digits(l.phone);
+  return `<section class="own-page">
+    <a class="back" href="#/owners">← ${t('own.title').replace(/<[^>]+>/g, '')}</a>
+    <div class="own-gal"><img class="own-main" id="ownMain" src="${esc(l.photos[0])}" alt="${esc(l.title)}">
+      <div class="own-strip">${l.photos.map((p, i) => `<button type="button" data-ph="${i}" class="${i ? '' : 'on'}"><img src="${esc(p)}" alt="" loading="lazy"></button>`).join('')}</div></div>
+    <div class="own-info">
+      <span class="own-loc">${esc(l.district)} · ${t('type.' + l.type)}${plus ? ' · <span class="own-badge inline">Pro+</span>' : ''}</span>
+      <h1>${esc(l.title)}</h1>
+      <div class="own-price">${usd(l.price)} <small>${uzs(l.price)}</small></div>
+      <dl class="own-dl">
+        <div><dt>${t('form.area')}</dt><dd>${l.area}</dd></div>
+        ${l.plot ? `<div><dt>${t('form.plot').replace(/\s*\(.*\)/, '')}</dt><dd>${l.plot}</dd></div>` : ''}
+        <div><dt>${t('form.beds')}</dt><dd>${l.beds}</dd></div><div><dt>${t('form.baths')}</dt><dd>${l.baths}</dd></div><div><dt>${t('form.levels')}</dt><dd>${l.levels}</dd></div>
+      </dl>
+      <p class="own-desc">${esc(l.desc).replace(/\n/g, '<br>')}</p>
+      <div class="own-contact"><span>${t('own.owner')}</span><b>${esc(l.name)}</b>
+        <a class="btn btn-green" href="tel:+${wa}">${t('own.call')} · ${esc(l.phone)}</a>
+        ${plus && l.tg ? `<a class="btn btn-ghost" href="https://t.me/${esc(l.tg)}" target="_blank" rel="noopener">${t('own.write')}</a>` : ''}
+        ${plus ? `<a class="btn btn-ghost" href="https://wa.me/${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      </div>
+      <p class="fine">${t('own.posted', { d: date(l.created) })}</p>
+    </div>
+  </section>`;
+}
+
+function statusText(l) {
+  if (l.status === 'live' && l.expires > Date.now()) return `<span class="st live">${t('my.st.live', { d: date(l.expires) })}</span>`;
+  if (l.status === 'live') return `<span class="st">${t('my.st.expired')}</span>`;
+  return `<span class="st wait">${t('my.st.unpaid')}</span>`;
+}
+
+const loading = '<div class="own-loading" aria-busy="true"></div>';
+export const ACCOUNT_PAGES = {
+  sell: {
+    plain: true,
+    html: (plan) => (plan && ACCOUNT.plans[plan] ? `<div id="sellHost">${loading}</div>` : `<section class="sell-page">
+        <div class="sell-hero"><span class="eyebrow">${t('sell.eyebrow')}</span><h1>${t('sell.h1')}</h1><p>${t('sell.p')}</p></div>
+        <div class="plans">${planCard('pro')}${planCard('proplus')}</div>
+        <div class="sell-steps"><h2>${t('sell.steps')}</h2><ol>${[1, 2, 3, 4].map((i) => `<li><span>0${i}</span>${t('sell.s' + i)}</li>`).join('')}</ol></div>
+      </section>`),
+    bind(view, plan) {
+      if (!plan || !ACCOUNT.plans[plan]) return;
+      const show = () => {
+        if (!$('#sellHost', view)) return;
+        $('#sellHost', view).innerHTML = formHTML(plan);
+        applyStatic(view);
+        bindForm(view, plan);
+      };
+      requireAuth(show);
+      if (!verified()) $('#sellHost', view).innerHTML = `<div class="own-empty"><p>${t('acc.p')}</p><button class="btn btn-green" data-open-auth>${t('acc.signIn')}</button></div>`;
+    },
+  },
+  account: {
+    plain: true,
+    html: () => `<section class="my-page"><div class="my-head"><h1>${t('my.h1')}</h1><div id="myWho"></div></div><h2>${t('my.listings')}</h2><div id="myList">${loading}</div><div id="payHost"></div></section>`,
+    async bind(view) {
+      const paint = async () => {
+        if (!verified()) {
+          $('#myWho', view).innerHTML = '';
+          $('#myList', view).innerHTML = `<div class="own-empty"><p>${t('acc.p')}</p><button class="btn btn-green" data-open-auth>${t('acc.signIn')}</button></div>`;
+          return;
+        }
+        $('#myWho', view).innerHTML = `<span>${t('acc.welcome', { name: esc(user.name || user.phone) })}</span><button class="btn btn-ghost" data-sign-out>${t('acc.signOut')}</button>`;
+        const mine = await store.listMine();
+        $('#myList', view).innerHTML = mine.length
+          ? `<div class="my-list">${mine.map((l) => `<div class="my-row"><img src="${esc(l.photos[0])}" alt=""><div><b>${esc(l.title)}</b><span>${planName(l.plan)} · ${usd(l.price)}</span>${statusText(l)}</div>
+              <div class="my-acts">${l.status !== 'live' ? `<button class="btn btn-green" data-pay="${esc(l.id)}">${t('my.pay')}</button>` : `<a class="btn btn-ghost" href="#/owner/${esc(l.id)}">${t('my.view')}</a>`}<button class="link" data-del="${esc(l.id)}">${t('my.delete')}</button></div></div>`).join('')}</div>
+             <a class="btn btn-ghost" href="#/sell">${t('my.new')}</a>`
+          : `<div class="own-empty"><p>${t('my.none')}</p><a class="btn btn-green" href="#/sell">${t('my.new')}</a></div>`;
+        view._mine = mine;
+      };
+      view._paint = paint;
+      await paint();
+    },
+  },
+  owners: {
+    plain: true,
+    html: () => `<section class="owners-page"><div class="sec-head own-head"><div><span class="eyebrow">${t('sell.eyebrow')}</span><h1>${t('own.title')}</h1><p>${t('own.p')}</p></div><a class="btn btn-green" href="#/sell">${t('own.cta')} <span class="arr">→</span></a></div><div id="ownAll">${loading}</div></section>`,
+    async bind(view) {
+      const list = await store.listLive().catch(() => []);
+      $('#ownAll', view).innerHTML = list.length ? `<div class="own-grid">${list.map((l) => card(l, l.plan === 'proplus')).join('')}</div>` : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-green" href="#/sell">${t('own.cta')}</a></div>`;
+    },
+  },
+  owner: {
+    plain: true,
+    html: () => `<div id="ownOne">${loading}</div>`,
+    async bind(view, id) {
+      const l = await store.get(id);
+      const ok = l && (isLive(l) || l.uid === user?.uid);
+      $('#ownOne', view).innerHTML = ok ? detailHTML(l) : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-ghost" href="#/owners">${t('own.all')}</a></div>`;
+      $('#ownOne', view).addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ph]');
+        if (!b) return;
+        $('#ownMain', view).src = l.photos[+b.dataset.ph];
+        view.querySelectorAll('[data-ph]').forEach((x) => x.classList.toggle('on', x === b));
+      });
+    },
+  },
+};
+
+// ---------------------------------------------------------------- start
+export async function initAccount(c) {
+  ctx = c;
+  paintButton();
+  $('#acctBtn')?.addEventListener('click', () => (verified() ? (location.hash = '#/account') : openAuth(() => (location.hash = '#/account'))));
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-open-auth]')) return openAuth(() => dispatchEvent(new HashChangeEvent('hashchange')));
+    if (e.target.closest('[data-sign-out]')) return signOut();
+    const dp = e.target.closest('[data-demo-pay]');
+    if (dp) {
+      await store.markPaidDemo(dp.dataset.demoPay);
+      renderOwners();
+      return (location.hash = `#/owner/${dp.dataset.demoPay}`);
+    }
+    const pay = e.target.closest('[data-pay]');
+    if (pay) {
+      const view = pay.closest('#pageView');
+      const l = view?._mine?.find((x) => x.id === pay.dataset.pay);
+      if (l) ($('#payHost', view).innerHTML = payHTML(l)), $('#payHost', view).scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      const view = del.closest('#pageView');
+      const l = view?._mine?.find((x) => x.id === del.dataset.del);
+      if (l && confirm(t('my.confirmDelete'))) {
+        await store.remove(l);
+        view._paint?.();
+        renderOwners();
+      }
+    }
+  });
+  if (LIVE) {
+    const { A, auth } = await FB();
+    A.onAuthStateChanged(auth, (u) => setUser(fromFirebase(u)));
+    A.getRedirectResult(auth).then((r) => r && openAuth()).catch((e) => console.warn(e));
+  } else {
+    user = demoUser();
+    paintButton();
+  }
+  watchers.add(() => {
+    const m = location.hash.match(/^#\/(account|sell\/\w+)/);
+    if (m && m[1] === 'account') $('#pageView')._paint?.();
+  });
+  renderOwners();
+}
+export const onLangAccount = () => (paintButton(), renderOwners());

@@ -329,3 +329,22 @@ export const SOLD = [
 // Your live address (e.g. 'https://oltin.uz'). Used for link previews in Telegram/Instagram and the sitemap.
 export const SITE = { url: '' };
 export const HERO_LISTING = 'chorvoq-cascade-house';
+
+// ---------- owner accounts, plans and payment ----------
+// firebase: paste the web app config from Firebase console → Project settings → Your apps.
+//   These values are public by design (they only name the project); access is guarded by
+//   firestore.rules and storage.rules. Never put a service-account key or bot token here.
+//   Left empty, sign-in runs as a clearly marked demo that keeps everything in this browser.
+// payme / click: your merchant ids from the Payme and Click business cabinets (public ids, not secret keys).
+export const ACCOUNT = {
+  firebase: { apiKey: '', authDomain: '', projectId: '', storageBucket: '', appId: '' },
+  // sign-in buttons, in this order
+  providers: ['google', 'apple', 'facebook', 'microsoft'],
+  plans: {
+    pro: { price: 199000, photos: 10, days: 30 },
+    proplus: { price: 250000, photos: 25, days: 30 },
+  },
+  minPhotos: 3,
+  payme: { merchant: '' },
+  click: { service: '', merchant: '' },
+};

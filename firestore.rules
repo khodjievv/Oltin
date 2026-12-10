@@ -1,0 +1,31 @@
+rules_version = '2';
+// Owner listings. A listing is created "unpaid" by its owner (signed in, phone confirmed).
+// Only the payment server (Admin SDK, which skips these rules) can set status "live" and "expires".
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /listings/{id} {
+      function signedIn() { return request.auth != null && request.auth.token.phone_number != null; }
+      function owner() { return request.auth != null && request.auth.uid == resource.data.uid; }
+      function sane(d) {
+        return d.plan in ['pro', 'proplus']
+          && d.title is string && d.title.size() <= 80
+          && d.desc is string && d.desc.size() <= 3000
+          && d.price is number && d.price > 0
+          && d.photos is list && d.photos.size() >= 3 && d.photos.size() <= (d.plan == 'proplus' ? 25 : 10);
+      }
+
+      allow read: if resource.data.status == 'live' || owner();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.phone == request.auth.token.phone_number
+        && request.resource.data.status == 'unpaid'
+        && !('expires' in request.resource.data)
+        && sane(request.resource.data);
+      // owners may fix text, but never the plan, status, expiry or owner
+      allow update: if owner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'desc', 'price', 'name', 'tg', 'address'])
+        && sane(request.resource.data);
+      allow delete: if owner();
+    }
+  }
+}

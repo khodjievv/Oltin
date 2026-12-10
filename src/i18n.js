@@ -2,6 +2,7 @@
 // Static text is marked in index.html with data-t="key" (inner HTML) and data-t-attr="attr:key,attr:key".
 
 import { EXTRA, LISTINGS_EXTRA } from './i18n-extra.js';
+import { ACCOUNT_T } from './i18n-account.js';
 
 export const LANGS = ['en', 'ru', 'uz'];
 let lang = LANGS.includes(document.documentElement.lang) ? document.documentElement.lang : 'en';
@@ -636,6 +637,7 @@ const LISTINGS = {
 Object.assign(EN, EXTRA.en);
 Object.assign(STR.ru, EXTRA.ru);
 Object.assign(STR.uz, EXTRA.uz);
+for (const l of ['en', 'ru', 'uz']) Object.assign(l === 'en' ? EN : STR[l], ACCOUNT_T[l]);
 Object.assign(LISTINGS.ru, LISTINGS_EXTRA.ru);
 Object.assign(LISTINGS.uz, LISTINGS_EXTRA.uz);
 

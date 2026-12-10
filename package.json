@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "tashkent-luxury-estates",
   "version": "0.1.0",
   "private": true,
@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "firebase": "^13.5.0",
     "leaflet": "^1.9.4",
     "three": "^0.187.0"
   },

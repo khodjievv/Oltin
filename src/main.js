@@ -6,6 +6,7 @@ import { PhotoScene, SCENES } from './scene.js';
 import { initPages, route, rerender, splitTeaser, pageScene } from './pages.js';
 import { runIntro, buildSVG, initBuild, slotPicker, sendRequest } from './extras.js';
 import { t, tl, tDistrict, tArea, homes, fromPrice, applyStatic, setLang, onLangChange, getLang } from './i18n.js';
+import { initAccount, onLangAccount } from './account.js';
 
 // the 3D engine (three.js + scanned assets) is only downloaded when someone opens a 3D tour
 let engine;
@@ -714,6 +715,7 @@ function initLang() {
     timebars.forEach((f) => f());
     if (current) renderPhotos(current);
     contactSlots?.repaint();
+    onLangAccount();
     soldMarkers.forEach((m) => m.setIcon(L.divIcon({ className: 'pin sold', html: `<span>${t('map.sold')}</span>`, iconSize: null, iconAnchor: [0, 0] })));
   });
 }
@@ -743,6 +745,7 @@ function init() {
     import('./build3d.js').then((m) => m.initBuild3D($('#build'), $('#buildArt'))).catch((err) => console.warn('3D build view unavailable', err));
   }, { rootMargin: '100% 0px' });
   bObs.observe($('#build'));
+  initAccount({ toast }).catch((e) => console.warn('accounts unavailable', e));
   route();
   // installable app (works offline once visited)
   if ('serviceWorker' in navigator && import.meta.env.PROD) addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));

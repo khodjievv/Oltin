@@ -8,6 +8,7 @@ import { PROPERTIES, photoUrl, CONTACT } from './data.js';
 import { PhotoScene, SCENES, sceneFor, PHASES } from './scene.js';
 import { t, tl, tDistrict, homes, fromPrice, applyStatic } from './i18n.js';
 import { floorPlanHTML, bindFloorPlan, slotPicker, sendRequest, shareImage } from './extras.js';
+import { ACCOUNT_PAGES } from './account.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -420,3 +421,5 @@ const SVC_ICON = {
   5: ic('<circle cx="24" cy="16" r="6"/><path d="M12 40a12 12 0 0 1 24 0"/><path d="M36 10l4-4M38 16h5"/>'),
   6: ic('<path d="M10 38c8 0 8-14 14-14s6 14 14 14"/><path d="M24 24V10M18 14l6-6 6 6"/><path d="M6 42h36"/>'),
 };
+
+Object.assign(PAGES, ACCOUNT_PAGES);

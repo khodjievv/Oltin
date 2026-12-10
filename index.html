@@ -47,12 +47,14 @@
         <a href="#areas" data-t="nav.areas">Areas</a>
         <a href="#help" data-t="nav.help">Help</a>
         <a href="#contact" data-t="nav.contact">Contact</a>
+        <a href="#/sell" class="nav-sell" data-t="nav.sell">Advertise</a>
       </nav>
       <div class="hdr-right">
         <span class="hdr-loc"><svg viewBox="0 0 16 16"><path d="M8 15s5-4.6 5-8.5A5 5 0 0 0 3 6.5C3 10.4 8 15 8 15Z" fill="none" stroke="currentColor"/><circle cx="8" cy="6.5" r="1.7" fill="currentColor"/></svg><span data-t="hdr.loc">Tashkent, Uzbekistan</span></span>
         <div class="lang" id="langSwitch" role="group" aria-label="Language"><button data-lang="en" lang="en">EN</button><button data-lang="ru" lang="ru">RU</button><button data-lang="uz" lang="uz">UZ</button></div>
         <div class="cur" role="group" aria-label="Currency" data-t-attr="aria-label:hdr.currency"><button data-cur="USD">USD</button><button data-cur="UZS">UZS</button></div>
         <button class="saved" id="savedBtn" title="Saved homes" data-t-attr="title:hdr.savedTitle"><span data-t="hdr.saved">Saved</span> <span class="n" id="savedCount">0</span></button>
+        <button class="acct" id="acctBtn" type="button"></button>
         <a class="btn btn-green" href="#contact" data-t="cta.book">Book a viewing</a>
         <button class="burger" id="burger" aria-label="Menu" data-t-attr="aria-label:hdr.menu"><span></span><span></span></button>
       </div>
@@ -118,7 +120,10 @@
     </section>
 
     <section class="rows" id="rows"></section>
+
     <div class="more-wrap"><button class="btn btn-line" id="showMore" data-t="rows.more">Show all homes</button></div>
+
+    <section class="section owners" id="owners"><div id="ownersHost"></div></section>
 
     <section class="areas" id="areas">
       <div class="sec-head">
