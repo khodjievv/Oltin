@@ -274,6 +274,23 @@ function heroVideo(host) {
     ['wheel', 'touchmove', 'keydown'].forEach((t) => addEventListener(t, stop, o));
     setTimeout(() => ac.abort(), 3600);
   }
+  // when the fly-in reaches its end the page rests there ~5.5 s before the chooser can slide in
+  let armed = true, holdUntil = 0, ty = 0;
+  const holding = () => performance.now() < holdUntil;
+  addEventListener('scroll', () => {
+    const span = heroHold();
+    if (!span) return;
+    if (scrollY < span * 0.6) armed = true;
+    if (armed && scrollY >= span) {
+      armed = false;
+      holdUntil = performance.now() + 5500;
+    }
+    if (holding() && scrollY > span) scrollTo(0, span);
+  }, { passive: true });
+  addEventListener('wheel', (e) => holding() && e.deltaY > 0 && e.preventDefault(), { passive: false });
+  addEventListener('touchstart', (e) => (ty = e.touches[0].clientY), { passive: true });
+  addEventListener('touchmove', (e) => holding() && e.touches[0].clientY < ty && e.preventDefault(), { passive: false });
+  addEventListener('keydown', (e) => holding() && ['ArrowDown', 'PageDown', ' ', 'End'].includes(e.key) && !e.target.closest?.('input, textarea, select') && e.preventDefault());
   let cur = 0;
   const tick = () => {
     requestAnimationFrame(tick);
