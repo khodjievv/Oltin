@@ -1046,3 +1046,7 @@ body.plain .choose-page .pick { padding-top: 40px; }
 .hero.has-vid { cursor: default; }
 .hero.has-vid .timebar, .hero.has-vid .drag-hint { display: none; }
 .hero-hold { height: 130svh; }
+
+/* ---------- showcase label in the footer ---------- */
+.demo-pill { display: inline-flex; align-items: center; gap: 8px; margin: 22px 0 10px; padding: 6px 14px; border: 1px solid currentColor; border-radius: 999px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+.demo-pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime, #c8d96f); }

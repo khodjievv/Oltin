@@ -510,6 +510,7 @@ function setTab(t) {
       });
       return;
     }
+    if (!current) return; // the modal was closed while the 3D engine was loading
     mStage.resize();
     const key = current.id + '|' + t;
     if (mStage.modelFor !== key) {
