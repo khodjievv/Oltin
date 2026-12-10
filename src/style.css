@@ -1312,3 +1312,66 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .bal-gate h1 { font: 400 38px/1.1 var(--serif); margin-bottom: 12px; }
 .bal-gate p { margin-bottom: 20px; }
 @media (max-width: 760px) { .bal-card, .bal-gate { padding: 22px 18px; } .bal-now b { font-size: 36px; } .bal-tx li { grid-template-columns: 1fr auto; } .bal-tx small { display: none; } }
+
+/* ---------- Free listings: last, small and plain ---------- */
+.own-card.free { background: transparent; border: 1px dashed rgba(45, 43, 34, 0.25); box-shadow: none; }
+.own-card.free:hover { transform: none; box-shadow: none; border-color: rgba(45, 43, 34, 0.5); }
+.own-card.free .own-ph { aspect-ratio: 16 / 9; filter: saturate(0.55); }
+.own-card.free .own-tx b { font-size: 18px; }
+.own-card.free .own-meta { display: none; }
+
+/* ---------- buttons: each kind moves its own way ---------- */
+.btn { position: relative; overflow: hidden; isolation: isolate; transition: background 0.25s, color 0.25s, border-color 0.25s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), box-shadow 0.3s; }
+.btn.btn:active { transform: scale(0.95); transition-duration: 0.08s; animation: none; }
+.btn .arr { display: inline-block; transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.btn:hover .arr { transform: translateX(5px); }
+/* the click: a ring of light spreads from where you pressed */
+.btn .fx-ripple { position: absolute; z-index: -1; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: currentColor; opacity: 0.28; pointer-events: none; animation: fxRipple 0.6s ease-out forwards; }
+@keyframes fxRipple { to { transform: scale(var(--fx-s, 30)); opacity: 0; } }
+
+/* green: lifts, a gold shine sweeps across, and it breathes softly while it waits */
+.btn-green { box-shadow: 0 0 0 0 rgba(201, 164, 92, 0); }
+.btn-green::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgba(255, 232, 170, 0.55) 50%, transparent 70%); transform: translateX(-120%); pointer-events: none; }
+.btn-green:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -10px rgba(29, 59, 47, 0.7); }
+.btn-green:hover::after { animation: fxShine 0.9s ease; }
+@keyframes fxShine { to { transform: translateX(120%); } }
+.btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: fxBreathe 2.8s ease-in-out infinite; }
+@keyframes fxBreathe { 50% { box-shadow: 0 0 0 7px rgba(201, 164, 92, 0.18); } }
+
+/* outlined (ghost, line, light outline): a jelly squash */
+.btn-ghost:hover, .btn-line:hover, .btn-outline-light:hover { animation: fxJelly 0.5s ease; }
+@keyframes fxJelly { 30% { transform: scale(1.07, 0.93); } 55% { transform: scale(0.97, 1.03); } 80% { transform: scale(1.01, 0.99); } }
+
+/* glass: a ring pulses outward */
+.btn-glass:hover { animation: fxRing 1.2s ease-out infinite; }
+@keyframes fxRing { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); } to { box-shadow: 0 0 0 14px rgba(255, 255, 255, 0); } }
+
+/* lime: a happy wobble */
+.btn-lime:hover { animation: fxWobble 0.6s ease; }
+@keyframes fxWobble { 25% { transform: rotate(-3deg) scale(1.04); } 50% { transform: rotate(2.5deg) scale(1.04); } 75% { transform: rotate(-1deg); } }
+
+/* white and dark: a quick bounce */
+.btn-white:hover, .btn-dark:hover { animation: fxBounce 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fxBounce { 40% { transform: translateY(-4px); } }
+
+/* top-up amounts: a coin hop */
+[data-topup]:hover { animation: fxHop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fxHop { 35% { transform: translateY(-6px) rotate(-2deg); } 70% { transform: translateY(1px); } }
+
+/* text links: the underline drops away and turns clay */
+.link { transition: text-underline-offset 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), text-decoration-color 0.25s; }
+.link:hover:not(:disabled) { text-underline-offset: 7px; text-decoration-color: var(--clay); }
+
+/* the USD / UZS switch: the chosen one pops */
+.ccy button { transition: background 0.2s, color 0.2s, transform 0.2s; }
+.ccy button[aria-checked='true'] { animation: fxPop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes fxPop { 50% { transform: scale(1.12); } }
+
+/* plan cards lift towards you */
+.plan { transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 0.35s; }
+.plan:hover { transform: translateY(-6px); box-shadow: 0 24px 50px -24px rgba(29, 59, 47, 0.45); }
+
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn *, .btn::after, .plan, [data-topup], .ccy button { animation: none !important; transition-duration: 0.01s !important; }
+  .btn .fx-ripple { display: none; }
+}

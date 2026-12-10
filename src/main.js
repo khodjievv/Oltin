@@ -7,6 +7,7 @@ import { initPages, route, rerender, splitTeaser, pageScene } from './pages.js';
 import { runIntro, buildSVG, initBuild, slotPicker, sendRequest } from './extras.js';
 import { t, tl, tDistrict, tArea, homes, fromPrice, applyStatic, setLang, onLangChange, getLang } from './i18n.js';
 import { initAccount, onLangAccount } from './account.js';
+import { initButtonFx } from './fx-buttons.js';
 
 // the 3D engine (three.js + scanned assets) is only downloaded when someone opens a 3D tour
 let engine;
@@ -761,6 +762,7 @@ function init() {
     import('./build3d.js').then((m) => m.initBuild3D($('#build'), $('#buildArt'))).catch((err) => console.warn('3D build view unavailable', err));
   }, { rootMargin: '100% 0px' });
   bObs.observe($('#build'));
+  initButtonFx();
   initAccount({ toast }).catch((e) => console.warn('accounts unavailable', e));
   route();
   // installable app (works offline once visited)

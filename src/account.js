@@ -217,7 +217,9 @@ function errText(e) {
 const demoList = () => JSON.parse(localStorage.getItem('oltin.listings') || '[]');
 const demoSave = (l) => localStorage.setItem('oltin.listings', JSON.stringify(l));
 const isLive = (l) => l.status === 'live' && (l.expires || 0) > Date.now();
-const order = (a, b) => (b.plan === 'proplus') - (a.plan === 'proplus') || b.created - a.created;
+// Pro+ first, then Pro, and free listings last
+const RANK = { proplus: 2, pro: 1, free: 0 };
+const order = (a, b) => (RANK[b.plan] ?? 1) - (RANK[a.plan] ?? 1) || b.created - a.created;
 
 const store = {
   async listLive() {
@@ -745,7 +747,8 @@ function paintButton() {
 // ---------------------------------------------------------------- cards and sections
 function card(l, big = false) {
   const plus = l.plan === 'proplus';
-  return `<a class="own-card${big ? ' big' : ''}" href="#/owner/${esc(l.id)}">
+  const free = l.plan === 'free';
+  return `<a class="own-card${big && !free ? ' big' : ''}${free ? ' free' : ''}" href="#/owner/${esc(l.id)}">
     <div class="own-ph"><img src="${esc(l.photos[0])}" alt="${esc(l.title)}" loading="lazy">${plus ? '<span class="own-badge">Pro+</span>' : ''}<span class="own-n">${l.photos.length}</span></div>
     <div class="own-tx"><span class="own-loc">${esc(l.district)} · ${t('type.' + l.type)}</span><b>${esc(l.title)}</b>
       <span class="own-pr">${usd(l.price)} <small>${uzs(l.price)}</small></span>
@@ -773,7 +776,7 @@ const planCard = (k) => {
   return `<div class="plan${k === 'proplus' ? ' plus' : ''}${k === 'free' ? ' free' : ''}">
     ${k === 'proplus' ? `<span class="plan-tag">${t('sell.popular')}</span>` : ''}
     <h3>${planName(k)}</h3>
-    <div class="plan-price"><b>${M(p.price)}</b><span>${t('sell.days', { n: p.days })}</span></div>
+    <div class="plan-price"><b>${M(p.price)}</b><span>${p.days ? t('sell.days', { n: p.days }) : t('sell.forever')}</span></div>
     <ul>${Array.from({ length: n }, (_, i) => `<li>${t(`plan.${k}.${i + 1}`, { n: p.photos, d: p.days })}</li>`).join('')}</ul>
     <a class="btn ${k === 'proplus' ? 'btn-green' : 'btn-ghost'}" href="#/sell/${k}">${t('sell.choose', { plan: planName(k) })}</a>
   </div>`;
@@ -955,6 +958,7 @@ function detailHTML(l) {
 }
 
 function statusText(l) {
+  if (l.plan === 'free' && isLive(l)) return `<span class="st live">${t('my.st.free')}</span>`;
   if (l.status === 'live' && l.expires > Date.now()) return `<span class="st live">${t('my.st.live', { d: date(l.expires) })}</span>`;
   if (l.status === 'live') return `<span class="st">${t('my.st.expired')}</span>`;
   return `<span class="st wait">${t('my.st.unpaid')}</span>`;

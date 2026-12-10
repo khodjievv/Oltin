@@ -10,7 +10,7 @@ import { admin, body, reply } from './_otp.js';
 
 const DAY = 864e5;
 const PLANS = {
-  free: { price: 0, days: 7 },
+  free: { price: 0, days: 0 }, // no time limit, but 5 photos, a small card and the last place
   pro: { price: 199000, days: 30 },
   proplus: { price: 250000, days: 30 },
 };
@@ -75,7 +75,7 @@ export default async function handler(req, res) {
         }
         const balance = w.exists ? w.data().balance || 0 : 0;
         if (balance < plan.price) throw fail(402, 'low-balance', { need: plan.price - balance });
-        const expires = now + plan.days * DAY;
+        const expires = now + (plan.days || 36500) * DAY; // "forever" is a hundred years
         if (plan.price > 0) {
           tx.set(walletRef, { balance: balance - plan.price, updated: now }, { merge: true });
           tx.create(walletRef.collection('tx').doc(), { type: 'plan', amount: -plan.price, plan: d.plan, listing: id, at: now });
