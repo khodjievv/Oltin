@@ -70,7 +70,11 @@ const MAIL = {
 let mailer = null;
 export async function sendMail(to, code, lang) {
   const m = MAIL[lang] || MAIL.en;
-  mailer ||= nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } });
+  // Google shows app passwords as "abcd efgh ijkl mnop": the spaces are not part of it
+  mailer ||= nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: process.env.GMAIL_USER.trim(), pass: process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+  });
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   await mailer.sendMail({
     from: `"Oltin" <${process.env.GMAIL_USER}>`,

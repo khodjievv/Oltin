@@ -1,5 +1,6 @@
 // POST /api/otp-send  { email, lang }  →  emails a 6-digit sign-in code
 // Only a salted hash of the code is stored (Firestore "otp" collection, which visitors cannot read).
+import { FieldValue } from 'firebase-admin/firestore';
 import { BLOCKED, CODE_TTL, IP_LIMIT, RESEND_GAP, admin, body, cleanEmail, configured, hashCode, ipOf, newCode, reply, sendMail, sha, validEmail } from './_otp.js';
 
 export default async function handler(req, res) {
@@ -29,7 +30,13 @@ export default async function handler(req, res) {
       tx.set(ipRef, { hour: ip.hour, n: ip.n + 1 });
       tx.set(ref, { h: hashCode(pepper, email, code), exp: now + CODE_TTL, sent: now, tries: 0 });
     });
-    await sendMail(email, code, lang);
+    try {
+      await sendMail(email, code, lang);
+    } catch (e) {
+      // the email never left: forget the code and give the try back, so the visitor is not made to wait
+      await Promise.allSettled([ref.delete(), ipRef.update({ n: FieldValue.increment(-1) })]);
+      throw e;
+    }
     return reply(res, 200, { ok: true, ttl: CODE_TTL / 1000 });
   } catch (e) {
     if (e.status === 429) return reply(res, 429, { error: 'too-many', wait: e.wait });

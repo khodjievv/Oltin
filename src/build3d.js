@@ -23,9 +23,11 @@ export function initBuild3D(section, host) {
   const canvas = document.createElement('canvas');
   canvas.className = 'build-3d';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  const maxDpr = Math.min(devicePixelRatio || 1, 1.5);
+  let dpr = maxDpr;
+  renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
@@ -675,6 +677,9 @@ export function initBuild3D(section, host) {
   const poolLight = new THREE.PointLight('#3fd0e6', 0, 12, 2);
   poolLight.position.set(POOL.x, 0.6, POOL.z);
   scene.add(poolLight);
+  // the lamps, floodlights, rooms, fire and pool light only exist from the golden hour on:
+  // every light in the scene costs every pixel, even when it is turned down to 0
+  const nightLights = [...courtLights, fireLight, ...lampLights, ...roomLights, poolLight];
   parts.push((p) => lamps.forEach((o) => (o.visible = p > 0.76)));
 
   // ---------- the limousine: long bonnet, tall chrome grille, two-tone paint, coach doors ----------
@@ -719,6 +724,13 @@ export function initBuild3D(section, host) {
     });
   }
   scene.add(car);
+  nightLights.push(...car.userData.beams);
+  let nightOn = true;
+  const setNight = (on) => {
+    if (on === nightOn) return;
+    nightOn = on;
+    for (const l of nightLights) l.visible = on;
+  };
   // path: in along the drive, round the back of the court, and nose-first into the middle bay
   const route = new THREE.CatmullRomCurve3([[72, 9.6], [44, 9.6], [30, 8.4], [24.6, 1.5], [21.5, -3.4], [18, -1.6], [17.6, 2.2], [17.6, 4.6]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
   const here = new THREE.Vector3();
@@ -859,7 +871,7 @@ export function initBuild3D(section, host) {
   const steps = [...section.querySelectorAll('[data-step]')];
 
   // ---------- the loop ----------
-  let p = -1, target = 0, w = 0, h = 0, visible = false, raf = 0, last = performance.now(), time = 0, nextBurst = 0;
+  let p = -1, target = 0, w = 0, h = 0, slow = 0, cur = -1, visible = false, raf = 0, last = performance.now(), time = 0, nextBurst = 0;
   const size = () => {
     const b = host.getBoundingClientRect();
     const W = Math.max(200, Math.round(b.width)), Hh = Math.max(200, Math.round(b.height));
@@ -893,7 +905,17 @@ export function initBuild3D(section, host) {
     time += dt;
     readScroll();
     size();
-    p = p < 0 || calm ? target : p + (target - p) * (1 - Math.exp(-dt * 5));
+    p = p < 0 || calm ? target : Math.abs(target - p) < 0.00005 ? target : p + (target - p) * (1 - Math.exp(-dt * 7));
+    // a slow computer gets a slightly softer picture instead of a stutter
+    slow = slow * 0.95 + (dt > 0.024 ? 0.05 : 0);
+    if (slow > 0.6 && dpr > 0.8) {
+      dpr = Math.max(0.8, dpr - 0.2);
+      renderer.setPixelRatio(dpr);
+      w = 0;
+      size();
+      slow = 0;
+    }
+    setNight(p > 0.84);
     mouse.sx += (mouse.x - mouse.sx) * (1 - Math.exp(-dt * 2));
     mouse.sy += (mouse.y - mouse.sy) * (1 - Math.exp(-dt * 2));
 
@@ -928,21 +950,22 @@ export function initBuild3D(section, host) {
     }
 
     placeCam(p);
+    const lw = labels.map((el) => (ex > 0.01 ? el.offsetWidth : 0)); // read every width first, then write
+    const hw = host.clientWidth;
     labels.forEach((el, i) => {
       const a = anchors[i].clone();
       a.y += ex * LIFT[i];
       a.project(camera);
       const o = clamp01(ex * 1.6 - (4 - i) * 0.08);
       el.style.opacity = o;
-      const hw = host.clientWidth; // keep each label fully on screen (phones are narrow)
-      el.style.left = `${Math.min(((a.x + 1) / 2) * hw, hw - el.offsetWidth - 8)}px`;
+      el.style.left = `${Math.min(((a.x + 1) / 2) * hw, hw - lw[i] - 8)}px`; // keep each label fully on screen (phones are narrow)
       el.style.top = `${((1 - a.y) / 2) * 100}%`;
       el.style.visibility = o > 0.01 ? '' : 'hidden';
     });
     hudN.textContent = String(Math.max(1, Math.round(p * 540))).padStart(3, '0');
     hudBar.style.transform = `scaleX(${p})`;
-    const cur = BUILD_STAGES.filter((x) => p >= x).length;
-    steps.forEach((s, i) => s.classList.toggle('on', i === cur));
+    const now2 = BUILD_STAGES.filter((x) => p >= x).length;
+    if (now2 !== cur) steps.forEach((s, i) => s.classList.toggle('on', i === (cur = now2)));
 
     renderer.render(scene, camera);
     if (visible) raf = requestAnimationFrame(frame);
@@ -959,6 +982,10 @@ export function initBuild3D(section, host) {
   section.classList.add('is-3d');
   host.innerHTML = '';
   host.append(canvas, hud, ...labels);
+  placeCam(0);
+  renderer.compile(scene, camera); // night set (all lights)
+  setNight(false);
+  renderer.compile(scene, camera); // day set
   frame(performance.now());
   return { p: () => p };
 }
