@@ -1,4 +1,3 @@
-import { FLY, FlyIntro } from './flyintro.js';
 import './style.css';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -243,6 +242,34 @@ function bindTimebar(stage, input, clockEl, phaseEl) {
   show(stage.tod);
 }
 let paintHeroCard = () => {};
+// the fly-in video over the hero: scrolling the page moves the camera toward the house and in through the doors
+function heroVideo(host) {
+  const v = document.createElement('video');
+  v.className = 'hero-vid';
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.setAttribute('playsinline', '');
+  v.setAttribute('aria-hidden', 'true');
+  v.poster = '/fly/cascade-house/intro-first.jpg';
+  v.src = `/fly/cascade-house/intro-${innerWidth < 900 ? 'sd' : 'hd'}.mp4`;
+  host.querySelector('.hero-scrim').before(v);
+  host.classList.add('has-vid');
+  let cur = 0;
+  const tick = () => {
+    requestAnimationFrame(tick);
+    const span = host.offsetHeight * 0.9;
+    if (!span || scrollY > span * 1.6) return;
+    const p = Math.min(1, Math.max(0, scrollY / span));
+    cur += (p - cur) * 0.12;
+    if (Math.abs(p - cur) < 0.0005) cur = p;
+    if (v.duration && !v.seeking) {
+      const t = cur * (v.duration - 0.05);
+      if (Math.abs(v.currentTime - t) > 1 / 60) v.currentTime = t;
+    }
+  };
+  tick();
+}
 function initHero() {
   const host = $('#top');
   hero = new PhotoScene(host, SCENES[HERO_LISTING], { tod: 1.4 });
@@ -254,6 +281,7 @@ function initHero() {
   });
   hero.ready.then(() => host.classList.add('live')).catch(() => host.classList.add('live'));
   runIntro(hero.ready);
+  heroVideo(host);
   const hint = $('#dragHint');
   hero.onFirstDrag = () => hint.classList.add('gone');
   setTimeout(() => hint.classList.add('gone'), 9000);
@@ -453,7 +481,6 @@ function setTab(t) {
       mStage.modelFor = key;
       mStage.walk?.dispose();
       mStage.walk = null;
-      dropIntro();
       mStage.setModel(model3D(mStage.E, current, t));
       mStage.ready.then(() => setTimeout(() => $('#mLoading').classList.add('done'), 300));
     }
@@ -469,7 +496,6 @@ function renderLevels() {
   const F = mStage?.model?.userData.inside;
   if (tab !== 'inside' || !F) {
     mStage?.walk?.stop();
-    dropIntro();
     $('#pane3d').classList.remove('is-walk');
     return void (el.hidden = true);
   }
@@ -481,21 +507,6 @@ function renderLevels() {
   if (!mStage.walk || mStage.walk.model !== mStage.model)
     mStage.walk = new mStage.E.Walk(mStage, { id: current.id, hint: t('in.walkHint'), garden: t(F.tower ? 'room.terrace' : 'in.garden'), onLevel: markLevel });
   setInMode(inMode);
-  // a home with a video fly-in starts with it: scroll drives the camera, then the room tour takes over
-  if (FLY[current.id] && !mStage.intro) {
-    const w = mStage.walk;
-    w.opts.onTop = () => {
-      w.blocked = true;
-      mStage.intro.back();
-    };
-    w.blocked = true;
-    w.jump(0);
-    mStage.intro = new FlyIntro($('#pane3d'), current.id, { onDone: () => (w.blocked = false) });
-  }
-}
-function dropIntro() {
-  mStage?.intro?.dispose();
-  if (mStage) mStage.intro = null;
 }
 function markLevel(i) {
   $$('#vLevels [data-lv]').forEach((b) => b.classList.toggle('on', +b.dataset.lv === i));
