@@ -44,11 +44,11 @@ const isAdminUser = () => user?.email === ADMIN_EMAIL;
 // ---------------------------------------------------------------- Firebase (loaded only when needed)
 let fbP = null;
 function FB() {
-  return (fbP ||= Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore'), import('firebase/storage')]).then(([app, A, F, S]) => {
+  return (fbP ||= Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/firestore')]).then(([app, A, F]) => {
     const a = app.initializeApp(ACCOUNT.firebase);
     const auth = A.getAuth(a);
     auth.languageCode = getLang();
-    return { A, F, S, auth, db: F.getFirestore(a), st: S.getStorage(a) };
+    return { A, F, auth, db: F.getFirestore(a) };
   }));
 }
 
@@ -265,29 +265,27 @@ const store = {
       }
       return l.id;
     }
-    const { F, S, db, st } = await FB();
+    // photos go to our server, which keeps them in the free database (Firebase Storage needs a paid plan)
+    const { F, db } = await FB();
     const ref = F.doc(F.collection(db, 'listings'));
-    const done = new Array(blobs.length).fill(0);
-    const paths = blobs.map((_, i) => `listings/${user.uid}/${ref.id}/${String(i).padStart(2, '0')}.jpg`);
-    const photos = await Promise.all(
-      blobs.map(
-        (b, i) =>
-          new Promise((res, rej) => {
-            const task = S.uploadBytesResumable(S.ref(st, paths[i]), b, { contentType: 'image/jpeg' });
-            task.on('state_changed', (s) => {
-              done[i] = s.bytesTransferred / s.totalBytes;
-              onProgress(done.reduce((a, c) => a + c, 0) / blobs.length);
-            }, rej, () => S.getDownloadURL(task.snapshot.ref).then(res, rej));
-          }),
-      ),
-    );
-    await F.setDoc(ref, { ...data, photos, paths, uid: user.uid, status: 'unpaid', created: Date.now() });
+    let done = 0;
+    const photos = [];
+    for (let i = 0; i < blobs.length; i += 3) {
+      const part = await Promise.all(blobs.slice(i, i + 3).map(async (b, k) => {
+        const data = (await blobToDataURL(b)).split(',')[1];
+        const r = await photoCall({ action: 'put', listing: ref.id, n: i + k, data });
+        onProgress(++done / blobs.length);
+        return r.url;
+      }));
+      photos.push(...part);
+    }
+    await F.setDoc(ref, { ...data, photos, uid: user.uid, status: 'unpaid', created: Date.now() });
     return ref.id;
   },
   async remove(l) {
     if (!LIVE) return demoSave(demoList().filter((x) => x.id !== l.id));
-    const { F, S, db, st } = await FB();
-    await Promise.all((l.paths || []).map((p) => S.deleteObject(S.ref(st, p)).catch(() => {})));
+    const { F, db } = await FB();
+    await photoCall({ action: 'delete', listing: l.id }).catch(() => {});
     await F.deleteDoc(F.doc(db, 'listings', l.id));
   },
 };
@@ -426,11 +424,21 @@ const leads = {
   },
 };
 
+/** POST /api/photo with the signed-in owner's ID token */
+async function photoCall(payload) {
+  const { auth } = await FB();
+  const token = await auth.currentUser.getIdToken();
+  const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(payload) });
+  let j = {};
+  try { j = await r.json(); } catch {}
+  if (!r.ok) throw Object.assign(new Error(j.error || 'failed'), { code: 'photo/' + (j.error || r.status) });
+  return j;
+}
 const blobToDataURL = (b) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
 
-/** shrink a photo before upload: long side 2000 px (900 px in the demo), JPEG */
+/** shrink a photo before upload: long side 1600 px (900 px in the demo), JPEG under 650 KB */
 async function shrink(file) {
-  const max = LIVE ? 2000 : 900;
+  const max = LIVE ? 1600 : 900;
   const bmp = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
@@ -438,7 +446,16 @@ async function shrink(file) {
   c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   bmp.close?.();
-  return new Promise((r) => c.toBlob(r, 'image/jpeg', LIVE ? 0.86 : 0.72));
+  const out = (q) => new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+  if (!LIVE) return out(0.72);
+  for (const q of [0.82, 0.72, 0.6, 0.5]) {
+    const b = await out(q);
+    if (b.size < 650 * 1024) return b;
+  }
+  c.width = Math.round(c.width * 0.7);
+  c.height = Math.round(c.height * 0.7);
+  c.getContext('2d').drawImage(await createImageBitmap(file), 0, 0, c.width, c.height);
+  return out(0.6);
 }
 
 // ---------------------------------------------------------------- payment links
