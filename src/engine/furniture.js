@@ -1,0 +1,540 @@
+// Furniture and outdoor fittings, built from simple shapes at real size (metres):
+// chandeliers, beds, dining, kitchens, baths, a cinema, the two-headed garden lamp,
+// garages with sectional doors and fountains with moving water.
+// Each light-giving piece registers a night fixture, so it switches on after dusk and off by day.
+import * as THREE from 'three';
+import { pbrMat } from './assets.js';
+import { boxGeo, plant, fixture } from './geo.js';
+
+// ---------- shared materials ----------
+let _M;
+export function FM() {
+  if (_M) return _M;
+  const std = (color, roughness = 0.7, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+  _M = {
+    oak: pbrMat('oak_wood_planks', { meters: 2, color: '#c9a888' }),
+    tile: pbrMat('long_white_tiles', { meters: 1, color: '#efeae2', roughness: 0.35 }),
+    stoneFloor: pbrMat('smooth_concrete_floor', { meters: 3, color: '#d9d2c6', diffuse: false, roughness: 0.6 }),
+    wall: std('#f4f0e8', 0.9),
+    walnut: std('#5a3e2c', 0.55),
+    lightWood: std('#b98d64', 0.6),
+    linen: std('#ece6da', 0.95),
+    duvet: std('#f7f4ee', 0.95),
+    taupe: std('#8f8276', 0.9),
+    velvet: std('#2f4a3e', 0.85),
+    leather: std('#6b4a33', 0.55),
+    black: std('#1c1c1e', 0.4, 0.2),
+    brass: std('#c9a46a', 0.3, 1),
+    chrome: std('#dcdcdc', 0.15, 1),
+    marble: std('#f1eee9', 0.18),
+    darkStone: std('#3b3a38', 0.3),
+    screen: std('#0c0d10', 0.15, 0.3),
+    rugA: std('#cdbfa8', 1),
+    rugB: std('#9d8f80', 1),
+    water: new THREE.MeshPhysicalMaterial({ color: '#7fc4cc', roughness: 0.05, transparent: true, opacity: 0.85, envMapIntensity: 1.4, emissive: '#2bc4dc', emissiveIntensity: 0 }),
+    crystal: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0, metalness: 0.1, envMapIntensity: 3, transparent: true, opacity: 0.75, emissive: '#ffe2b0', emissiveIntensity: 0 }),
+    bulb: std('#fff4dc', 0.3, 0, { emissive: '#ffcf8a', emissiveIntensity: 0 }),
+    shade: std('#f3ead9', 0.9, 0, { emissive: '#ffd9a0', emissiveIntensity: 0 }),
+    lampMetal: std('#1f1c19', 0.45, 0.65),
+    lantern: std('#f6ecd6', 0.25, 0, { emissive: '#ffc46e', emissiveIntensity: 0, transparent: true, opacity: 0.92 }),
+  };
+  return _M;
+}
+
+const mesh = (geo, mat, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  return m;
+};
+/** box by its base */
+const bx = (g, w, h, d, mat, x = 0, y = 0, z = 0) => {
+  const m = mesh(boxGeo(w, h, d), mat, x, y + h / 2, z);
+  g.add(m);
+  return m;
+};
+const cy = (g, rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 20) => {
+  const m = mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat, x, y + h / 2, z);
+  g.add(m);
+  return m;
+};
+const place = (g, x, y, z, rot = 0) => ((g.position.set(x, y, z), (g.rotation.y = rot)), g);
+
+// ---------- chandelier (люстра) ----------
+/** Two tiers of candle arms with hanging crystals. y is the ceiling height. */
+export function chandelier(x, y, z, s = 1, fx = null, light = true) {
+  const M = FM();
+  const g = new THREE.Group();
+  const drop = 0.9 * s;
+  cy(g, 0.12 * s, 0.12 * s, 0.05, M.brass, 0, -0.05, 0, 16); // ceiling cup
+  cy(g, 0.012, 0.012, drop - 0.3 * s, M.brass, 0, -drop + 0.3 * s - 0.05, 0, 6); // rod
+  const body = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.07, 0.02], [0.05, 0.12], [0.11, 0.22], [0.04, 0.34], [0, 0.36]].map(([a, b]) => new THREE.Vector2(a * s, b * s)), 16), M.brass);
+  body.position.y = -drop - 0.06 * s;
+  g.add(body);
+  const bulbGeo = new THREE.SphereGeometry(0.035 * s, 10, 8);
+  const cupGeo = new THREE.CylinderGeometry(0.03 * s, 0.022 * s, 0.05 * s, 10);
+  const candleGeo = new THREE.CylinderGeometry(0.012 * s, 0.012 * s, 0.09 * s, 8);
+  const drops = [];
+  for (const [r, n, yy] of [[0.48, 8, -drop], [0.3, 6, -drop + 0.22 * s]]) {
+    const R = r * s;
+    // the ring the arms meet
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, 0.008 * s, 6, 40), M.brass);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = yy;
+    g.add(ring);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (r < 0.4 ? 0.3 : 0);
+      const cx = Math.cos(a) * R, cz = Math.sin(a) * R;
+      const arm = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, yy + 0.02 * s, 0), new THREE.Vector3(cx * 0.7, yy - 0.14 * s, cz * 0.7), new THREE.Vector3(cx, yy, cz)), 10, 0.009 * s, 5), M.brass);
+      g.add(arm);
+      const cup = new THREE.Mesh(cupGeo, M.brass);
+      cup.position.set(cx, yy + 0.02 * s, cz);
+      g.add(cup);
+      const candle = new THREE.Mesh(candleGeo, M.duvet);
+      candle.position.set(cx, yy + 0.09 * s, cz);
+      g.add(candle);
+      const b = new THREE.Mesh(bulbGeo, M.bulb);
+      b.position.set(cx, yy + 0.16 * s, cz);
+      g.add(b);
+      drops.push([cx * 0.82, yy - 0.12 * s, cz * 0.82], [cx * 0.55, yy - 0.2 * s, cz * 0.55]);
+    }
+  }
+  const crys = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.03 * s, 0), M.crystal, drops.length);
+  const m4 = new THREE.Matrix4();
+  drops.forEach((p, i) => crys.setMatrixAt(i, m4.makeScale(1, 1.8, 1).setPosition(...p)));
+  g.add(crys);
+  g.traverse((o) => (o.castShadow = false));
+  g.position.set(x, y, z);
+  const lights = [];
+  if (light) {
+    const l = new THREE.PointLight('#ffcf96', 55 * s, 10 * s, 2);
+    l.position.y = -drop + 0.1;
+    g.add(l);
+    lights.push(l);
+  }
+  fx?.push(fixture({ lights, mats: [[M.bulb, 3], [M.crystal, 0.5]], room: true }));
+  return g;
+}
+
+// ---------- pieces ----------
+export function rug(w, d, mat) {
+  const g = new THREE.Group();
+  bx(g, w, 0.015, d, mat, 0, 0.005, 0).castShadow = false;
+  return g;
+}
+export function bed(fx) {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, 2.0, 0.32, 2.2, M.walnut, 0, 0.08, 0);
+  bx(g, 1.9, 0.26, 2.05, M.linen, 0, 0.4, 0.05);
+  bx(g, 1.92, 0.08, 1.5, M.duvet, 0, 0.66, 0.35);
+  bx(g, 2.2, 1.25, 0.12, M.taupe, 0, 0.08, -1.08); // upholstered headboard
+  for (const x of [-0.48, 0.48]) bx(g, 0.72, 0.16, 0.42, M.duvet, x, 0.66, -0.75);
+  bx(g, 2.0, 0.04, 0.5, M.velvet, 0, 0.74, 0.95); // throw
+  for (const x of [-1.42, 1.42]) {
+    bx(g, 0.55, 0.5, 0.45, M.walnut, x, 0, -0.85); // bedside table
+    cy(g, 0.06, 0.09, 0.3, M.brass, x, 0.5, -0.85, 10);
+    const sh = cy(g, 0.13, 0.17, 0.2, M.shade, x, 0.78, -0.85, 14);
+    sh.castShadow = false;
+  }
+  fx?.push(fixture({ mats: [[M.shade, 1.2]], room: true }));
+  return g;
+}
+function chair(M, mat = M.taupe) {
+  const g = new THREE.Group();
+  bx(g, 0.46, 0.06, 0.46, mat, 0, 0.45, 0);
+  bx(g, 0.46, 0.5, 0.06, mat, 0, 0.5, -0.2);
+  for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) bx(g, 0.04, 0.45, 0.04, M.walnut, x, 0, z);
+  return g;
+}
+export function dining(n = 6) {
+  const M = FM();
+  const g = new THREE.Group();
+  const L = 0.7 * Math.ceil(n / 2) + 0.6;
+  bx(g, L, 0.05, 1.0, M.marble, 0, 0.73, 0);
+  for (const x of [-L / 2 + 0.3, L / 2 - 0.3]) bx(g, 0.12, 0.73, 0.6, M.walnut, x, 0, 0);
+  const per = Math.ceil(n / 2);
+  for (let i = 0; i < per; i++) {
+    const x = -L / 2 + 0.6 + (i * (L - 1.2)) / Math.max(1, per - 1);
+    g.add(place(chair(M), x, 0, -0.72, 0));
+    g.add(place(chair(M), x, 0, 0.72, Math.PI));
+  }
+  cy(g, 0.09, 0.07, 0.28, M.darkStone, 0, 0.78, 0, 12); // vase
+  return g;
+}
+export function kitchen(w = 4.2) {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, w, 0.88, 0.65, M.wall, 0, 0, -0.33 - 0.6); // base run against the wall
+  bx(g, w, 0.04, 0.67, M.marble, 0, 0.88, -0.33 - 0.6);
+  bx(g, w, 0.7, 0.38, M.walnut, 0, 1.55, -0.19 - 0.8); // upper cabinets
+  bx(g, 0.9, 0.04, 0.5, M.chrome, -w / 4, 0.92, -0.9); // hob
+  bx(g, Math.min(2.6, w * 0.6), 0.9, 1.0, M.walnut, 0, 0, 0.75); // island
+  bx(g, Math.min(2.8, w * 0.65), 0.05, 1.1, M.marble, 0, 0.9, 0.75);
+  for (let i = -1; i <= 1; i++) {
+    cy(g, 0.2, 0.2, 0.05, M.leather, i * 0.65, 0.7, 1.55, 14);
+    cy(g, 0.025, 0.025, 0.7, M.brass, i * 0.65, 0, 1.55, 6);
+  }
+  return g;
+}
+export function living() {
+  const M = FM();
+  const g = new THREE.Group();
+  g.add(rug(3.6, 2.6, M.rugA));
+  g.add(plant('sofa_03', 0, -1.05, 1, 0));
+  g.add(plant('modern_coffee_table_01', 0, 0.15, 1, Math.PI / 2));
+  g.add(plant('modern_arm_chair_01', 1.55, 0.25, 1, -Math.PI / 2));
+  g.add(plant('modern_arm_chair_01', -1.55, 0.25, 1, Math.PI / 2));
+  bx(g, 2.2, 0.45, 0.42, M.walnut, 0, 0, 1.9); // media console facing the sofa
+  bx(g, 1.6, 0.92, 0.05, M.screen, 0, 0.75, 1.95);
+  g.add(plant('potted_plant_01', -2.1, -1.2, 1, 0));
+  return g;
+}
+export function study() {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, 1.6, 0.04, 0.75, M.walnut, 0, 0.74, 0);
+  for (const x of [-0.75, 0.75]) bx(g, 0.04, 0.74, 0.7, M.black, x, 0, 0);
+  g.add(place(chair(M, M.leather), 0, 0, 0.55, Math.PI));
+  bx(g, 2.4, 2.2, 0.38, M.walnut, 0, 0, -1.0); // bookcase
+  for (let i = 0; i < 4; i++) bx(g, 2.3, 0.03, 0.34, M.lightWood, 0, 0.35 + i * 0.5, -0.98);
+  return g;
+}
+export function bath() {
+  const M = FM();
+  const g = new THREE.Group();
+  const tub = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.9, 6, 16), M.marble);
+  tub.rotation.z = Math.PI / 2;
+  tub.scale.set(0.8, 1, 1);
+  tub.position.set(0, 0.32, 0.3);
+  tub.castShadow = true;
+  g.add(tub);
+  bx(g, 1.5, 0.82, 0.55, M.walnut, 0, 0, -0.75);
+  bx(g, 1.5, 0.05, 0.57, M.marble, 0, 0.82, -0.75);
+  bx(g, 1.2, 0.9, 0.03, M.chrome, 0, 1.15, -1.03);
+  return g;
+}
+export function wardrobe(w = 2.4) {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, w, 2.4, 0.6, M.lightWood, 0, 0, 0);
+  for (let i = 1; i < 4; i++) bx(g, 0.02, 2.3, 0.02, M.walnut, -w / 2 + (i * w) / 4, 0.05, 0.31);
+  return g;
+}
+export function cinema() {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, 3.2, 1.8, 0.05, M.screen, 0, 0.5, -2);
+  for (let r = 0; r < 2; r++) for (let i = -1; i <= 1; i++) {
+    const s = new THREE.Group();
+    bx(s, 0.85, 0.45, 0.9, M.velvet, 0, 0, 0);
+    bx(s, 0.85, 0.6, 0.2, M.velvet, 0, 0.45, 0.35);
+    s.position.set(i * 0.95, r * 0.25, 0.2 + r * 1.3);
+    g.add(s);
+  }
+  return g;
+}
+export function spa() {
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, 2.2, 2.1, 1.8, M.lightWood, -0.8, 0, -0.6); // sauna
+  bx(g, 1.8, 0.5, 1.4, M.tile, 1.2, 0, 0.4);
+  const w = bx(g, 1.6, 0.04, 1.2, M.water, 1.2, 0.44, 0.4);
+  w.castShadow = false;
+  return g;
+}
+export function hall() {
+  const M = FM();
+  const g = new THREE.Group();
+  cy(g, 0.6, 0.6, 0.04, M.marble, 0, 0.76, 0, 28);
+  cy(g, 0.15, 0.3, 0.76, M.walnut, 0, 0, 0, 16);
+  cy(g, 0.12, 0.08, 0.45, M.darkStone, 0, 0.8, 0, 14);
+  return g;
+}
+export function terrace() {
+  const g = new THREE.Group();
+  g.add(plant('outdoor_table_chair_set_01', 0, 0, 1, Math.random() * 6));
+  g.add(plant('potted_plant_01', 1.6, -1, 1.2, 0));
+  g.add(plant('potted_plant_01', -1.6, -1, 1.2, 0));
+  return g;
+}
+
+/**
+ * Furnish one rectangular room (centre x/z, size w × d, floor y, ceiling height h).
+ * Returns the group; lights go into fx.
+ */
+export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, lights = true } = {}) {
+  const g = new THREE.Group();
+  const M = FM();
+  const fit = (o, fw, fd) => {
+    // shrink pieces that would not fit the room
+    const k = Math.min(1, (w - 0.4) / fw, (d - 0.4) / fd);
+    o.scale.multiplyScalar(Math.max(0.55, k));
+    return o;
+  };
+  const rot = w < d ? Math.PI / 2 : 0;
+  const add = (o, fw, fd) => {
+    const [a, b] = rot ? [fd, fw] : [fw, fd];
+    fit(o, a, b);
+    o.rotation.y += rot;
+    g.add(o);
+  };
+  const big = w * d;
+  switch (kind) {
+    case 'living':
+      if (big > 70) {
+        // a large salon: two seating groups, each under its own chandelier
+        const long = Math.max(w, d) / 4;
+        for (const s of [-1, 1]) {
+          const lv = living();
+          const px = rot ? 0 : s * long, pz = rot ? s * long : 0;
+          lv.position.set(px, 0, pz);
+          lv.rotation.y = rot;
+          g.add(lv);
+          if (chandeliers) g.add(chandelier(px, h, pz, 1.2, fx, lights && s < 0));
+        }
+      } else {
+        add(living(), 4.6, 4.4);
+        if (chandeliers) g.add(chandelier(0, h, 0, big > 40 ? 1.25 : 1, fx, lights));
+      }
+      break;
+    case 'kitchen':
+      add(kitchen(Math.min(5, Math.max(w, d) * 0.55)), 5, 3.2);
+      if (big > 24) {
+        const dn = dining(big > 40 ? 8 : 6);
+        dn.position.set(rot ? 0 : w * 0.25, 0, rot ? d * 0.25 : 0);
+        g.add(dn);
+        if (chandeliers) g.add(chandelier(rot ? 0 : w * 0.25, h, rot ? d * 0.25 : 0, 0.85, fx, lights));
+      }
+      break;
+    case 'master':
+      add(bed(fx), 4, 2.8);
+      g.add(place(rug(3, 2.2, M.rugB), 0, 0, 0.6));
+      if (chandeliers) g.add(chandelier(0, h, 0.4, 0.8, fx, false));
+      break;
+    case 'bedroom':
+      add(bed(fx), 4, 2.8);
+      break;
+    case 'dressing':
+      add(wardrobe(Math.min(3, Math.max(w, d) - 0.6)), 3, 0.8);
+      break;
+    case 'study':
+      add(study(), 2.6, 2.6);
+      break;
+    case 'bath':
+    case 'wc':
+      add(bath(), 1.8, 2.2);
+      break;
+    case 'hall':
+      add(hall(), 1.4, 1.4);
+      if (chandeliers) g.add(chandelier(0, h, 0, 1.1, fx, false));
+      break;
+    case 'terrace':
+      add(terrace(), 3.6, 2.6);
+      break;
+    case 'spa':
+      add(spa(), 4, 2.6);
+      break;
+    case 'cinema':
+      add(cinema(), 3.4, 4.4);
+      break;
+  }
+  g.position.set(x, y, z);
+  return g;
+}
+
+// ---------- the two-headed garden lamp (from the client's reference photo) ----------
+let lampGeo;
+function lampParts() {
+  if (lampGeo) return lampGeo;
+  const V = (a, b) => new THREE.Vector2(a, b);
+  // fluted, flared base and slim post with collars: one lathe profile, 8 sides for the cast-iron facets
+  const post = new THREE.LatheGeometry([V(0, 0), V(0.17, 0), V(0.17, 0.05), V(0.13, 0.08), V(0.12, 0.35), V(0.085, 0.42), V(0.07, 0.75), V(0.09, 0.78), V(0.09, 0.84), V(0.05, 0.88), V(0.045, 2.45), V(0.07, 2.48), V(0.07, 2.56), V(0.04, 2.6), V(0.04, 2.68), V(0.06, 2.74), V(0.0, 2.86)], 8);
+  const arm = new THREE.TubeGeometry(new THREE.CubicBezierCurve3(new THREE.Vector3(0, 2.52, 0), new THREE.Vector3(0.15, 2.72, 0), new THREE.Vector3(0.32, 2.72, 0), new THREE.Vector3(0.42, 2.62, 0)), 16, 0.018, 6);
+  const scroll = new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI * 1.5);
+  // hexagonal lantern: glass body, cap, bottom and finial
+  const glass = new THREE.CylinderGeometry(0.13, 0.1, 0.3, 6, 1, true);
+  const cap = new THREE.CylinderGeometry(0.03, 0.17, 0.12, 6);
+  const crown = new THREE.CylinderGeometry(0.15, 0.15, 0.03, 6);
+  const bottom = new THREE.CylinderGeometry(0.1, 0.05, 0.07, 6);
+  const finial = new THREE.SphereGeometry(0.025, 8, 6);
+  lampGeo = { post, arm, scroll, glass, cap, crown, bottom, finial };
+  return lampGeo;
+}
+/** Lamp post at x/z; adds its night fixture (glow, and a real light if `light`). */
+export function gardenLamp(x, z, fx, { light = true, rot = 0 } = {}) {
+  const M = FM(), P = lampParts();
+  const g = new THREE.Group();
+  g.add(mesh(P.post, M.lampMetal));
+  const lights = [];
+  for (const s of [-1, 1]) {
+    const arm = mesh(P.arm, M.lampMetal);
+    arm.scale.x = s;
+    g.add(arm);
+    const sc = mesh(P.scroll, M.lampMetal, s * 0.16, 2.6, 0);
+    sc.rotation.z = s > 0 ? 0 : Math.PI / 2;
+    g.add(sc);
+    const lx = s * 0.42;
+    g.add(mesh(P.crown, M.lampMetal, lx, 2.6, 0));
+    g.add(mesh(P.cap, M.lampMetal, lx, 2.67, 0));
+    g.add(mesh(P.finial, M.lampMetal, lx, 2.75, 0));
+    const gl = mesh(P.glass, M.lantern, lx, 2.44, 0);
+    gl.castShadow = false;
+    g.add(gl);
+    g.add(mesh(P.bottom, M.lampMetal, lx, 2.26, 0));
+  }
+  if (light) {
+    const l = new THREE.PointLight('#ffc477', 14, 11, 2);
+    l.position.set(0, 2.35, 0);
+    g.add(l);
+    lights.push(l);
+  }
+  fx?.push(fixture({ lights, mats: [[M.lantern, 2.2]] }));
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  return g;
+}
+
+// ---------- garage with sectional doors ----------
+let doorTex;
+function sectionalDoor() {
+  if (doorTex) return doorTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a3c3f';
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5; i++) {
+    const y = i * 51;
+    const gr = g.createLinearGradient(0, y, 0, y + 51);
+    gr.addColorStop(0, '#55585c');
+    gr.addColorStop(0.5, '#46494d');
+    gr.addColorStop(1, '#2d2f32');
+    g.fillStyle = gr;
+    g.fillRect(0, y + 2, 256, 47);
+    for (let k = 0; k < 9; k++) {
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(0, y + 6 + k * 5, 256, 1);
+    }
+  }
+  doorTex = new THREE.CanvasTexture(c);
+  doorTex.colorSpace = THREE.SRGBColorSpace;
+  doorTex.anisotropy = 4;
+  return doorTex;
+}
+/**
+ * A garage for `doors` cars, centred at x/z, doors facing local +z (turn it with rot).
+ * Returns { group, depth, width }.
+ */
+export function garage(x, z, rot, doors, fx, wallMat) {
+  const M = FM();
+  const g = new THREE.Group();
+  const DW = 2.9, gap = 0.55, W = doors * DW + (doors + 1) * gap, D = 6.6, H = 3.1;
+  const wall = wallMat || M.wall;
+  bx(g, W, H, D, wall, 0, 0, 0);
+  bx(g, W + 0.8, 0.28, D + 0.8, M.darkStone, 0, H, 0); // flat roof with a dark fascia
+  const door = new THREE.MeshStandardMaterial({ map: sectionalDoor(), roughness: 0.45, metalness: 0.5 });
+  const wl = new THREE.MeshStandardMaterial({ color: '#f6ecd6', emissive: '#ffcf8a', emissiveIntensity: 0, roughness: 0.4 });
+  for (let i = 0; i < doors; i++) {
+    const cx = -W / 2 + gap + DW / 2 + i * (DW + gap);
+    bx(g, DW + 0.16, 2.46, 0.08, M.black, cx, 0, D / 2 + 0.03); // frame
+    bx(g, DW, 2.38, 0.06, door, cx, 0, D / 2 + 0.08);
+    const l = bx(g, 0.5, 0.06, 0.14, wl, cx, 2.72, D / 2 + 0.08); // light bar over each door
+    l.castShadow = false;
+  }
+  fx?.push(fixture({ mats: [[wl, 3]] }));
+  g.position.set(x, 0, z);
+  g.rotation.y = rot;
+  return { group: g, depth: D, width: W };
+}
+
+// ---------- fountains with moving water ----------
+let jetTex;
+function streak() {
+  if (jetTex) return jetTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 64, 256);
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * 64, y = Math.random() * 256, l = 10 + Math.random() * 40;
+    const gr = g.createLinearGradient(0, y, 0, y + l);
+    gr.addColorStop(0, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0.85)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(x, y, 2 + Math.random() * 3, l);
+  }
+  jetTex = new THREE.CanvasTexture(c);
+  jetTex.wrapS = jetTex.wrapT = THREE.RepeatWrapping;
+  return jetTex;
+}
+function jetMat() {
+  const t = streak().clone();
+  t.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map: t, color: '#e9f6fa', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+}
+/** Arcing jets from (0,y0,0) outwards in n directions, landing at radius r. */
+function jets(y0, n, r, peak, mat) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const pts = [];
+    for (let k = 0; k <= 12; k++) {
+      const s = k / 12;
+      pts.push(new THREE.Vector3(dx * r * s, y0 + peak * 4 * s * (1 - s) - s * y0 * 0.6, dz * r * s));
+    }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.025, 5), mat);
+    m.castShadow = false;
+    g.add(m);
+  }
+  return g;
+}
+/**
+ * Fountain: 'classic' (round basin, tiered bowl) or 'modern' (long low basin with a row of jets).
+ * Returns { group, update(t) }.
+ */
+export function fountain(x, z, style = 'modern', fx, stoneMat) {
+  const M = FM();
+  const g = new THREE.Group();
+  const stone = stoneMat || M.marble;
+  const mat = jetMat();
+  const lights = [];
+  if (style === 'classic') {
+    cy(g, 3.4, 3.6, 0.55, stone, 0, 0, 0, 40);
+    const w = cy(g, 3.15, 3.15, 0.05, M.water, 0, 0.46, 0, 40);
+    w.castShadow = false;
+    cy(g, 0.3, 0.45, 1.8, stone, 0, 0.5, 0, 16);
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.4, 0.02], [1.2, 0.25], [1.3, 0.38], [1.2, 0.4]].map(([a, b]) => new THREE.Vector2(a, b)), 32), stone);
+    bowl.position.y = 2.2;
+    g.add(bowl);
+    cy(g, 1.15, 1.15, 0.04, M.water, 0, 2.52, 0, 32).castShadow = false;
+    cy(g, 0.12, 0.18, 0.7, stone, 0, 2.5, 0, 12);
+    g.add(jets(3.2, 8, 1.1, 0.35, mat));
+    g.add(jets(2.55, 12, 2.6, 0.5, mat));
+    const sheet = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 1.9, 32, 1, true), mat);
+    sheet.position.y = 1.5;
+    g.add(sheet);
+  } else {
+    bx(g, 9, 0.45, 2.6, stone, 0, 0, 0);
+    bx(g, 8.6, 0.04, 2.2, M.water, 0, 0.38, 0).castShadow = false;
+    for (let i = 0; i < 7; i++) {
+      const j = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 1.6, 6, 1, true), mat);
+      j.position.set(-3.6 + i * 1.2, 0.4 + 0.8, 0);
+      g.add(j);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mat);
+      top.position.set(-3.6 + i * 1.2, 2.0, 0);
+      g.add(top);
+    }
+  }
+  const l = new THREE.PointLight('#bfefff', 12, 8, 2);
+  l.position.y = 0.6;
+  g.add(l);
+  lights.push(l);
+  fx?.push(fixture({ lights, mats: [[M.water, 0.6]] }));
+  g.position.set(x, 0, z);
+  return { group: g, update: (t) => (mat.map.offset.y = -t * 0.9) };
+}

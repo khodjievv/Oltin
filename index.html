@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Oltin — Luxury Homes in Tashkent</title>
+    <meta name="description" content="Villas, penthouses and estates for sale in Tashkent. Explore every home in real-time 3D." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Oltin" />
+    <meta property="og:title" content="Oltin — Luxury Homes in Tashkent" />
+    <meta property="og:description" content="Villas and penthouses in Tashkent. Move around every home from day to midnight, then book a private viewing." />
+    <meta property="og:image" content="/img/cascade-house.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='78' x='18' font-size='80' font-family='serif' font-style='italic' fill='%232d2b22'>O</text></svg>" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#1d3b2f" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@300;400;500;600&display=swap" rel="stylesheet" />
+    <script>
+      // pick the language before first paint, so the page never flashes in the wrong one
+      (function () {
+        var l = localStorage.getItem('oltin.lang');
+        if (!l) { var n = (navigator.language || 'en').slice(0, 2); l = n === 'ru' ? 'ru' : n === 'uz' ? 'uz' : 'en'; }
+        document.documentElement.lang = l;
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="intro" id="intro" aria-hidden="true">
+      <canvas></canvas>
+      <div class="intro-in">
+        <svg class="mono" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="none" stroke="currentColor" stroke-width="1"/><path d="M32 12 L44 32 L32 52 L20 32 Z" fill="none" stroke="currentColor" stroke-width="1"/><circle cx="32" cy="32" r="6" fill="currentColor"/></svg>
+        <b>Oltin</b>
+        <span data-t="intro.line">Luxury homes in Tashkent</span>
+        <div class="intro-bar"><i></i></div>
+      </div>
+    </div>
+    <header class="hdr" id="hdr">
+      <a class="logo" href="#top"><svg class="mono" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M32 12 L44 32 L32 52 L20 32 Z" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="32" cy="32" r="6" fill="currentColor"/></svg>Oltin</a>
+      <nav class="nav" id="nav">
+        <a href="#/choose" data-t="nav.choose">Penthouse or villa</a>
+        <a href="#residences" data-t="nav.residences">Residences</a>
+        <a href="#/lifestyle" data-t="nav.lifestyle">Lifestyle</a>
+        <a href="#/about" data-t="nav.about">About</a>
+        <a href="#areas" data-t="nav.areas">Areas</a>
+        <a href="#help" data-t="nav.help">Help</a>
+        <a href="#contact" data-t="nav.contact">Contact</a>
+      </nav>
+      <div class="hdr-right">
+        <span class="hdr-loc"><svg viewBox="0 0 16 16"><path d="M8 15s5-4.6 5-8.5A5 5 0 0 0 3 6.5C3 10.4 8 15 8 15Z" fill="none" stroke="currentColor"/><circle cx="8" cy="6.5" r="1.7" fill="currentColor"/></svg><span data-t="hdr.loc">Tashkent, Uzbekistan</span></span>
+        <div class="lang" id="langSwitch" role="group" aria-label="Language"><button data-lang="en" lang="en">EN</button><button data-lang="ru" lang="ru">RU</button><button data-lang="uz" lang="uz">UZ</button></div>
+        <div class="cur" role="group" aria-label="Currency" data-t-attr="aria-label:hdr.currency"><button data-cur="USD">USD</button><button data-cur="UZS">UZS</button></div>
+        <button class="saved" id="savedBtn" title="Saved homes" data-t-attr="title:hdr.savedTitle"><span data-t="hdr.saved">Saved</span> <span class="n" id="savedCount">0</span></button>
+        <a class="btn btn-green" href="#contact" data-t="cta.book">Book a viewing</a>
+        <button class="burger" id="burger" aria-label="Menu" data-t-attr="aria-label:hdr.menu"><span></span><span></span></button>
+      </div>
+    </header>
+
+    <main id="pageHome">
+    <div class="stack">
+    <section class="hero" id="top" aria-label="Featured villa — drag to look around" data-t-attr="aria-label:hero.aria">
+      <div class="hero-ph" style="background-image:url('/img/cascade-house.jpg')"></div>
+      <div class="hero-scrim"></div>
+      <div class="hero-copy">
+        <span class="pill"><i></i><span data-t="hero.pill">Private sales · Tashkent &amp; the mountains</span></span>
+        <h1 data-t="hero.h1">Luxury homes<br />in Tashkent</h1>
+        <p class="script" data-t="hero.script"><span>with</span> a view you can move</p>
+        <p class="lead" data-t="hero.lead">Villas, penthouses and mountain retreats, each one explored in 3D before you visit, and bought with one advisor at your side.</p>
+        <div class="hero-cta">
+          <a class="btn btn-green" href="#residences"><span data-t="hero.browse">Browse homes</span> <span class="arr">→</span></a>
+          <button class="btn btn-glass" id="tourBtn" type="button"><span class="play"></span><span data-t="hero.tour">Take the 3D tour</span></button>
+        </div>
+      </div>
+      <button class="hero-card no-drag" id="heroCard" type="button"></button>
+      <div class="hero-foot">
+        <form class="search no-drag" id="heroSearch">
+          <label><span data-t="search.location">Location</span><select id="sDistrict"></select></label>
+          <label><span data-t="search.type">Property type</span><select id="sType"></select></label>
+          <label><span data-t="search.price">Price range</span><select id="sPrice"></select></label>
+          <button class="btn btn-green" type="submit"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg><span data-t="search.go">Search</span></button>
+        </form>
+        <div class="timebar no-drag" id="timebar">
+          <div class="time-now"><b id="clock">19:30</b><span id="phase">Dusk</span></div>
+          <input type="range" id="tod" min="0" max="4" step="0.001" value="1.4" aria-label="Time of day" data-t-attr="aria-label:time.aria" />
+          <div class="time-marks five"><button type="button" data-tod="0" data-t="phase.Day">Day</button><button type="button" data-tod="1" data-t="phase.Sunset">Sunset</button><button type="button" data-tod="2" data-t="phase.Dusk">Dusk</button><button type="button" data-tod="3" data-t="phase.Night">Night</button><button type="button" data-tod="4" data-t="phase.Midnight">Midnight</button></div>
+        </div>
+      </div>
+      <div class="drag-hint" id="dragHint"><span class="hand"></span><span data-t="hero.drag">Drag to look around</span></div>
+    </section>
+
+    <section class="pick-sec" id="choose"><div id="splitTeaser"></div></section>
+    </div>
+
+    <section class="band">
+      <div><b id="statCount">12</b><span data-t="band.homes">homes for sale,<br />all verified</span></div>
+      <div><b id="statDistricts">8</b><span data-t="band.districts">districts &amp;<br />mountain retreats</span></div>
+      <div><b>3D</b><span data-t="band.tour">tour for every<br />single home</span></div>
+      <div><b>24/7</b><span data-t="band.admin">administration<br />on call for you</span></div>
+    </section>
+
+
+    <section class="choose" id="residences">
+      <div class="choose-head">
+        <h2 data-t="choose.h2">Which home<br /><em>is right for you?</em></h2>
+        <p data-t="choose.p">Pick a type and we'll narrow the collection. Every home has photos, a live 3D model and a private-viewing option.</p>
+      </div>
+      <div class="choose-ctrl">
+        <div class="tabs" id="typeTabs"></div>
+        <div class="selects">
+          <select id="fDistrict" aria-label="District" data-t-attr="aria-label:search.location"></select>
+          <select id="fPrice" aria-label="Budget" data-t-attr="aria-label:search.price"></select>
+          <select id="fSort" aria-label="Sort" data-t-attr="aria-label:sort.aria"></select>
+        </div>
+      </div>
+      <p class="count" id="results"></p>
+    </section>
+
+    <section class="rows" id="rows"></section>
+    <div class="more-wrap"><button class="btn btn-line" id="showMore" data-t="rows.more">Show all homes</button></div>
+
+    <section class="areas" id="areas">
+      <div class="sec-head">
+        <h2 data-t="areas.h2">Explore<br /><em>by area</em></h2>
+        <p data-t="areas.p">Each part of Tashkent lives differently. Pick an area to see its homes.</p>
+      </div>
+      <div class="area-grid" id="areaGrid"></div>
+    </section>
+
+    <section class="build" id="build">
+      <div class="build-stick">
+        <div class="build-copy">
+          <h2 data-t="build.h2">From foundation<br /><em>to first light</em></h2>
+          <p data-t="build.p">Every home we sell is checked from the ground up. Scroll and watch one rise.</p>
+          <ol class="build-steps">
+            <li data-step><span>01</span><b data-t="build.1">Foundations</b></li>
+            <li data-step><span>02</span><b data-t="build.2">Structure</b></li>
+            <li data-step><span>03</span><b data-t="build.3">Slabs &amp; roof</b></li>
+            <li data-step><span>04</span><b data-t="build.4">Glass</b></li>
+            <li data-step><span>05</span><b data-t="build.5">Garden &amp; water</b></li>
+            <li data-step><span>06</span><b data-t="build.6">First light</b></li>
+          </ol>
+        </div>
+        <div class="build-art" id="buildArt"></div>
+      </div>
+    </section>
+
+    <section class="cars-teaser">
+      <img src="https://images.unsplash.com/photo-1624804269473-828dcc30a210?auto=format&fit=crop&w=2000&q=80" alt="" loading="lazy" />
+      <div class="ct-in">
+        <h2 data-t="teaser.h2">Arrive<br /><em>in style</em></h2>
+        <p data-t="teaser.p">A Rolls-Royce or a Bentley collects you for every viewing, in the city and in the mountains.</p>
+        <a class="btn btn-lime" href="#/lifestyle"><span data-t="teaser.btn">Discover the lifestyle</span> <span class="arr">→</span></a>
+      </div>
+    </section>
+
+    <section class="help" id="help">
+      <div class="help-in">
+        <div class="help-copy">
+          <span class="pill light"><i></i><span data-t="help.pill">Administration · on call now</span></span>
+          <h2 data-t="help.h2">Need help?<br /><em>Call us, we pick up</em></h2>
+          <p data-t="help.p">Questions about a home, a viewing, paperwork or payment? Our administration team answers in English, Russian and Uzbek. No call centre, no bots.</p>
+          <div class="help-actions">
+            <a class="btn btn-lime" id="callBtn" href="#"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h3l1.5 3.5-2 1.2a8 8 0 0 0 3.8 3.8l1.2-2L14 10v3a1 1 0 0 1-1 1A11 11 0 0 1 2 3a1 1 0 0 1 1-1Z"/></svg><span data-t="help.call">Call administration</span></a>
+            <a class="btn btn-outline-light" id="tgBtn" href="#" target="_blank" rel="noopener">Telegram</a>
+            <a class="btn btn-outline-light" id="waBtn" href="#" target="_blank" rel="noopener">WhatsApp</a>
+          </div>
+          <dl class="help-dl">
+            <div><dt data-t="help.phone">Phone</dt><dd id="helpPhone"></dd></div>
+            <div><dt data-t="help.hours">Hours</dt><dd id="helpHours" data-t="help.hoursValue">Every day, 8:00 – 23:00 · urgent line 24/7</dd></div>
+          </dl>
+        </div>
+        <form class="callback" id="callbackForm" novalidate>
+          <h3 data-t="cb.h3">Or we call you</h3>
+          <p data-t="cb.p">Leave a number and pick a time. An administrator calls back, usually within 15 minutes.</p>
+          <label class="f"><span data-t="form.yourName">Your name</span><input name="name" autocomplete="name" /></label>
+          <label class="f"><span data-t="form.phone">Phone</span><input name="phone" type="tel" placeholder="+998" autocomplete="tel" /></label>
+          <div class="topics" role="group" aria-label="Topic" data-t-attr="aria-label:cb.topic">
+            <label><input type="radio" name="topic" value="Buying" checked /><span data-t="cb.buying">Buying</span></label>
+            <label><input type="radio" name="topic" value="Viewing" /><span data-t="cb.viewing">A viewing</span></label>
+            <label><input type="radio" name="topic" value="Paperwork" /><span data-t="cb.paperwork">Paperwork</span></label>
+            <label><input type="radio" name="topic" value="Selling" /><span data-t="cb.selling">Selling</span></label>
+          </div>
+          <label class="f"><span data-t="cb.when">When</span><select name="when"><option value="asap" data-t="cb.asap">As soon as possible</option><option value="hour" data-t="cb.hour">Within the hour</option><option value="evening" data-t="cb.evening">This evening</option><option value="morning" data-t="cb.morning">Tomorrow morning</option></select></label>
+          <button class="btn btn-green wide" type="submit" data-t="cb.submit">Request a call back</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="section" id="locations">
+      <div class="sec-head">
+        <h2 data-t="loc.h2">Where they are<br /><em>across the city</em></h2>
+        <p data-t="loc.p">From the towers of Tashkent City to the lake at Charvak and the slopes of Chimgan.</p>
+      </div>
+      <div class="map-wrap">
+        <ul class="map-list" id="mapList"></ul>
+        <div id="leaflet"></div>
+      </div>
+    </section>
+
+    <section class="section" id="process">
+      <div class="sec-head">
+        <h2 data-t="proc.h2">How it works<br /><em>from first look to keys</em></h2>
+        <p data-t="proc.p">One advisor stays with you the whole way, in English, Russian or Uzbek.</p>
+      </div>
+      <ol class="steps">
+        <li><span>01</span><h3 data-t="proc.1h">Tell us your brief</h3><p data-t="proc.1p">Budget, district, timing. We shortlist homes that fit, including some not listed publicly.</p></li>
+        <li><span>02</span><h3 data-t="proc.2h">View in 3D, then in person</h3><p data-t="proc.2p">Explore each home here first, then visit with your advisor — usually several in one afternoon.</p></li>
+        <li><span>03</span><h3 data-t="proc.3h">Checks &amp; paperwork</h3><p data-t="proc.3p">Title checks, contracts and notary handled for you, including for buyers based abroad.</p></li>
+        <li><span>04</span><h3 data-t="proc.4h">Keys &amp; aftercare</h3><p data-t="proc.4p">Handover, interiors and ongoing management if you spend part of the year away.</p></li>
+      </ol>
+    </section>
+
+    <section class="section faq" id="faq">
+      <div class="sec-head">
+        <h2 data-t="faq.h2">Questions<br /><em>buyers ask us</em></h2>
+        <p data-t="faq.p">Something else? Call the administration, the button is always in the corner.</p>
+      </div>
+      <div class="faq-list">
+        <details><summary data-t="faq.1q">Can I buy if I live outside Uzbekistan?</summary><p data-t="faq.1a">Yes, many of our clients are based abroad. Ownership rules depend on the type of property and your situation, so we confirm the right structure with a licensed local lawyer before you commit to anything.</p></details>
+        <details><summary data-t="faq.2q">Are the 3D models the real homes?</summary><p data-t="faq.2a">The 3D tours are built to each home's layout and size so you can judge light, views and space. Photos show the real property, and every home is visited in person before any deposit.</p></details>
+        <details><summary data-t="faq.3q">How do viewings work?</summary><p data-t="faq.3a">Choose a few homes and a day. Your advisor plans a route, drives you between them and stays for every visit. Evening viewings are possible, and lit-up homes look their best then.</p></details>
+        <details><summary data-t="faq.4q">What does it cost me as a buyer?</summary><p data-t="faq.4a">Our fee is agreed in writing before the first viewing, with no surprise charges. Notary, registration and lawyer costs are listed for each home on request.</p></details>
+        <details><summary data-t="faq.5q">Can you manage the home when I am away?</summary><p data-t="faq.5a">Yes. We offer aftercare: maintenance, cleaning, garden and pool care, and lettings if you want the home to earn while you are away.</p></details>
+      </div>
+    </section>
+
+    <section class="section contact" id="contact">
+      <div class="contact-grid">
+        <div>
+          <h2 data-t="contact.h2">Arrange a<br /><em>private viewing</em></h2>
+          <p class="muted" data-t="contact.p">Leave your details and an advisor will reply within one business day.</p>
+          <dl class="contact-dl">
+            <dt data-t="contact.office">Office</dt><dd data-t="contact.officeValue">Tashkent City, Tashkent</dd>
+            <dt data-t="help.hours">Hours</dt><dd data-t="contact.hoursValue">Mon – Sat, 9:00 – 20:00</dd>
+            <dt data-t="contact.languages">Languages</dt><dd>English · Русский · O‘zbekcha</dd>
+          </dl>
+        </div>
+        <form class="form" id="contactForm" novalidate>
+          <label class="f"><span data-t="form.fullName">Full name</span><input name="name" autocomplete="name" /></label>
+          <label class="f"><span data-t="form.phone">Phone</span><input name="phone" type="tel" placeholder="+998" autocomplete="tel" /></label>
+          <label class="f"><span data-t="form.email">Email</span><input name="email" type="email" autocomplete="email" /></label>
+          <label class="f wide"><span data-t="form.home">Home of interest</span><select name="property" id="cProperty"></select></label>
+          <div class="f wide"><span data-t="form.date">Preferred date</span><div class="slots" id="contactSlots"></div></div>
+          <label class="f wide"><span data-t="form.message">Message</span><textarea name="message" rows="3" placeholder="Budget, districts, timing…" data-t-attr="placeholder:form.messagePh"></textarea></label>
+          <button class="btn btn-dark wide" type="submit" data-t="form.send">Send request</button>
+          <p class="note wide" data-t="form.consent">By sending, you agree to our <a href="#/privacy">privacy policy</a>.</p>
+        </form>
+      </div>
+    </section>
+    </main>
+    <main id="pageView" hidden></main>
+
+    <footer class="ftr">
+      <div class="ftr-top">
+        <div>
+          <div class="logo">Oltin</div>
+          <p data-t="ftr.tag">Luxury homes in Tashkent and the mountains around it.</p>
+        </div>
+        <nav><b data-t="ftr.homes">Homes</b><a href="#/penthouses" data-t="tab.Penthouse">Penthouses</a><a href="#/villas" data-t="tab.Villa">Villas</a><a href="#residences" data-t="ftr.all">All residences</a><a href="#/compare" data-t="nav.compare">Compare</a><a href="#locations" data-t="ftr.map">Map</a></nav>
+        <nav><b data-t="ftr.company">Company</b><a href="#/about" data-t="nav.about">About</a><a href="#/lifestyle" data-t="nav.lifestyle">Lifestyle</a><a href="#process" data-t="ftr.how">How it works</a><a href="#faq" data-t="ftr.questions">Questions</a><a href="#contact" data-t="cta.book">Book a viewing</a></nav>
+        <nav><b data-t="nav.help">Help</b><a href="#help" data-t="help.call">Call administration</a><a href="#help" data-callback data-t="cb.submit">Request a call back</a><span id="ftrPhone"></span><a href="#/privacy" data-t="ftr.privacy">Privacy policy</a></nav>
+      </div>
+      <p class="fine" data-t="ftr.fine">Listings on this site are fictional demo properties illustrated with photography from Unsplash (hero photo: Lissete Laverde). 3D scenes use CC0 assets from Poly Haven. UZS prices use an approximate rate of 1 USD ≈ <span class="rate"></span> UZS. Map © OpenStreetMap contributors.</p>
+    </footer>
+
+    <div class="helpdesk" id="helpdesk">
+      <div class="hd-panel" id="hdPanel" hidden>
+        <b data-t="hd.title">Administration</b>
+        <p data-t="hd.p">We usually answer in under a minute.</p>
+        <a class="hd-row" id="hdCall" href="#"><span>☎</span><em data-t="hd.call">Call now</em><small id="hdPhone"></small></a>
+        <a class="hd-row" id="hdTg" href="#" target="_blank" rel="noopener"><span>✈</span>Telegram</a>
+        <a class="hd-row" id="hdWa" href="#" target="_blank" rel="noopener"><span>✆</span>WhatsApp</a>
+        <a class="hd-row" href="#help" data-callback><span>↺</span><em data-t="hd.callback">We call you back</em></a>
+      </div>
+      <button class="hd-btn" id="hdBtn" aria-expanded="false" aria-controls="hdPanel"><span class="dot"></span><span data-t="nav.help">Help</span></button>
+    </div>
+
+    <div class="modal" id="modal" hidden>
+      <div class="modal-bg" data-close></div>
+      <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+        <button class="x" data-close aria-label="Close" data-t-attr="aria-label:modal.close">×</button>
+        <div class="media">
+          <div class="media-tabs"><button data-tab="photos" class="on" data-t="modal.photos">Photos</button><button data-tab="3d" data-t="modal.3d">3D model</button><button data-tab="inside" data-t="modal.inside">Inside</button></div>
+          <div class="pane pane-photos" id="panePhotos"></div>
+          <div class="pane pane-3d" id="pane3d" hidden>
+            <canvas id="modalCanvas"></canvas>
+            <div class="v-ctrl">
+              <button data-act="rotate" class="on" data-t="modal.rotate">Auto-rotate</button>
+              <button data-act="reset" data-t="modal.reset">Reset view</button>
+              <button data-act="full" data-t="modal.full">Full screen</button>
+            </div>
+            <div class="timebar small">
+              <div class="time-now"><b id="mClock"></b><span id="mPhase"></span></div>
+              <input type="range" id="mTod" min="0" max="3" step="0.001" value="0.3" aria-label="Time of day" data-t-attr="aria-label:time.aria" />
+              <div class="time-marks"><span data-t="phase.Afternoon">Afternoon</span><span data-t="phase.Sunset">Sunset</span><span data-t="phase.Dusk">Dusk</span><span data-t="phase.Night">Night</span></div>
+            </div>
+            <div class="v-levels" id="vLevels" hidden></div>
+            <nav class="v-map" id="vMap" aria-label="All homes on the map" data-t-attr="aria-label:map.title"></nav>
+            <div class="v-loading" id="mLoading" data-t="modal.loading">Loading 3D scene…</div>
+          </div>
+        </div>
+        <div class="info" id="modalInfo"></div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

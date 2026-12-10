@@ -1,0 +1,7 @@
+name = "oltin-inbox"
+main = "telegram-worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# the address of your live site, so only it can send requests
+ALLOWED_ORIGIN = ""

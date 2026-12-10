@@ -1,0 +1,19 @@
+﻿{
+  "name": "tashkent-luxury-estates",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Oltin Residences - luxury real estate in Tashkent with interactive 3D property tours",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/share-pages.mjs && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}
