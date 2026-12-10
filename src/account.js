@@ -106,6 +106,47 @@ async function resetPassword(email) {
   await A.sendPasswordResetEmail(auth, email);
 }
 
+// ---- email code, no password: our server (api/otp-*.js) emails 6 digits and answers with a sign-in token
+let demoMail = null;
+async function otpCall(path, data) {
+  let r;
+  try {
+    r = await fetch(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  } catch {
+    return { status: 0 };
+  }
+  let j = {};
+  try { j = await r.json(); } catch {}
+  return { ...j, status: r.status };
+}
+/** returns a code to show on screen only in demo mode (no Firebase) */
+async function sendEmailCode(email) {
+  if (!LIVE) return (demoMail = { email, code: String(Math.floor(100000 + Math.random() * 900000)) }).code;
+  const r = await otpCall('otp-send', { email, lang: getLang() });
+  if (r.ok) return null;
+  if (r.status === 429) throw t('otp.wait', { s: r.wait || 45 });
+  if (r.status === 400) throw t('err.email');
+  if ([0, 404, 405, 503].includes(r.status)) throw Object.assign(new Error('otp off'), { off: true });
+  throw t('otp.failed');
+}
+/** true when the code is right (and the visitor is now signed in); 'expired' when a new code is needed */
+async function verifyEmailCode(email, code) {
+  if (!LIVE) {
+    if (demoMail?.email !== email || demoMail.code !== code) return false;
+    setUser({ uid: 'demo-' + Math.random().toString(36).slice(2, 10), name: email.split('@')[0], email, phone: '', provider: 'email-code', verified: true });
+    return true;
+  }
+  const r = await otpCall('otp-verify', { email, code });
+  if (r.token) {
+    const { A, auth } = await FB();
+    await A.signInWithCustomToken(auth, r.token);
+    await auth.currentUser.getIdToken(true);
+    setUser(fromFirebase(auth.currentUser));
+    return true;
+  }
+  return r.status === 410 ? 'expired' : false;
+}
+
 let pending = null; // confirmation for the code step
 let captcha = null;
 async function sendCode(phone) {
@@ -348,7 +389,42 @@ function dialog() {
   addEventListener('keydown', (e) => e.key === 'Escape' && !dlg.hidden && closeAuth());
   return dlg;
 }
+// the padlock card (React + motion) loads only when a code has been sent
+let unmountPad = null, otpEmail = '';
+function dropPad() {
+  unmountPad?.();
+  unmountPad = null;
+}
+function mountOtp(el, email) {
+  otpEmail = email;
+  import('./ui/otp-mount.js').then(({ mountPadlock }) => {
+    if (!el.isConnected) return;
+    dropPad();
+    unmountPad = mountPadlock(el, {
+      expiresIn: 600,
+      copy: {
+        title: t('otp.title'), description: t('otp.desc', { email }), openTitle: t('otp.openT'), openDescription: t('otp.openP'),
+        expires: t('otp.expires'), expired: t('otp.expiredL'), checking: t('otp.checking'), wrong: t('otp.wrong'),
+        accepted: t('otp.accepted'), resend: t('otp.resend'),
+      },
+      onVerify: async (code) => {
+        const p = $('.auth-err', dlg);
+        if (p) p.hidden = true;
+        const ok = await verifyEmailCode(email, code);
+        if (ok === 'expired') showErr(t('otp.expired'));
+        return ok === true;
+      },
+      onOpen: () => setTimeout(() => $('.auth-otp', dlg) === el && step('done'), 1100),
+      onResend: () => sendEmailCode(email).then((demoCode) => {
+        const d = $('.auth-democode', dlg);
+        if (d && demoCode) d.textContent = t('acc.demoCode', { code: demoCode });
+      }, showErr),
+    });
+  }, showErr);
+}
+
 function step(name, extra = {}) {
+  dropPad();
   const body = $('.auth-body', dialog());
   const demo = !LIVE ? `<p class="auth-demo">${t('acc.demo')}</p>` : '';
   const err = `<p class="auth-err" role="alert" hidden></p>`;
@@ -359,6 +435,20 @@ function step(name, extra = {}) {
       <button type="button" class="auth-prov" data-go-email>${ICONS.email}<span>${t('acc.email')}</span></button>
       ${err}<p class="auth-fine">${t('acc.terms')}</p>${demo}`;
   } else if (name === 'email') {
+    body.innerHTML = `<span class="auth-mark">Oltin</span><h2 id="authTitle">${t('otp.t')}</h2><p class="auth-p">${t('otp.p')}</p>
+      <form class="auth-form" data-form="otp-email">
+        <label>${t('acc.emailL')}<input name="email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="email" required value="${esc(extra.email || '')}"></label>
+        ${err}<button class="btn btn-green" type="submit">${t('otp.send')}</button>
+        <div class="auth-links"><button type="button" class="link" data-use-pass>${t('otp.usePass')}</button><button type="button" class="link" data-back>← ${t('acc.back')}</button></div>
+      </form>${demo}`;
+    setTimeout(() => $('input', body).focus());
+  } else if (name === 'otp') {
+    body.innerHTML = `<div class="auth-otp"></div>
+      ${extra.demoCode ? `<p class="auth-democode">${t('acc.demoCode', { code: extra.demoCode })}</p>` : ''}${err}
+      <p class="auth-fine">${t('otp.spam')}</p>
+      <div class="auth-links"><button type="button" class="link" data-go-email>${t('otp.change')}</button></div>`;
+    mountOtp($('.auth-otp', body), extra.email);
+  } else if (name === 'pass') {
     const up = extra.mode === 'up';
     body.innerHTML = `<span class="auth-mark">Oltin</span><h2 id="authTitle">${t(up ? 'acc.upT' : 'acc.inT')}</h2>
       <div class="auth-tabs"><button type="button" data-mode="in" class="${up ? '' : 'on'}">${t('acc.inTab')}</button><button type="button" data-mode="up" class="${up ? 'on' : ''}">${t('acc.upTab')}</button></div>
@@ -368,7 +458,7 @@ function step(name, extra = {}) {
         <label>${t('acc.passL')}<input name="pass" type="password" minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}" required></label>
         ${up ? `<p class="auth-hint">${t('acc.passHint')}</p>` : ''}
         ${err}<button class="btn btn-green" type="submit">${t(up ? 'acc.create' : 'acc.signIn')}</button>
-        <div class="auth-links">${up ? '' : `<button type="button" class="link" data-forgot>${t('acc.forgot')}</button>`}<button type="button" class="link" data-back>← ${t('acc.back')}</button></div>
+        <div class="auth-links">${up ? '' : `<button type="button" class="link" data-forgot>${t('acc.forgot')}</button>`}<button type="button" class="link" data-use-code>${t('otp.useCode')}</button></div>
       </form>${demo}`;
     setTimeout(() => $('input', body).focus());
   } else if (name === 'check') {
@@ -431,10 +521,12 @@ async function onDialogClick(e) {
     return;
   }
   if (e.target.closest('[data-go-phone]')) return step('phone', { phone: pending?.phone });
-  if (e.target.closest('[data-go-email]')) return step('email', { mode: 'in' });
+  if (e.target.closest('[data-go-email]')) return step('email', { email: otpEmail });
+  if (e.target.closest('[data-use-pass]')) return step('pass', { mode: 'in', email: $('[name=email]', dlg)?.value.trim() });
+  if (e.target.closest('[data-use-code]')) return step('email', { email: $('[name=email]', dlg)?.value.trim() });
   if (e.target.closest('[data-back]')) return step('choose');
   const mode = e.target.closest('[data-mode]');
-  if (mode && mode.tagName === 'BUTTON') return step('email', { mode: mode.dataset.mode, email: $('[name=email]', dlg)?.value });
+  if (mode && mode.tagName === 'BUTTON') return step('pass', { mode: mode.dataset.mode, email: $('[name=email]', dlg)?.value });
   if (e.target.closest('[data-forgot]')) {
     const email = $('[name=email]', dlg)?.value.trim();
     if (!/^\S+@\S+\.\S+$/.test(email || '')) return showErr(t('err.email'));
@@ -457,7 +549,7 @@ async function onDialogClick(e) {
   }
   if (e.target.closest('[data-other]')) {
     await signOut();
-    return step('email', { mode: 'up' });
+    return step('email');
   }
   if (e.target.closest('[data-recheck]')) {
     busy(true);
@@ -493,6 +585,22 @@ async function sendAndShowCode(phone) {
 async function onDialogSubmit(e) {
   e.preventDefault();
   const f = e.target;
+  if (f.dataset.form === 'otp-email') {
+    const email = f.email.value.trim().toLowerCase();
+    if (email === 'admin') return step('pass', { mode: 'in', email: 'admin' }); // the admin keeps its password
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return showErr(t('err.email'));
+    busy(true);
+    try {
+      const demoCode = await sendEmailCode(email);
+      step('otp', { email, demoCode });
+    } catch (err) {
+      busy(false);
+      if (!err?.off) return showErr(err);
+      step('pass', { mode: 'in', email });
+      showErr(t('otp.off'));
+    }
+    return;
+  }
   if (f.dataset.form === 'email') {
     let email = f.email.value.trim(), pass = f.pass.value;
     if (f.dataset.mode === 'in' && email.toLowerCase() === 'admin') email = ADMIN_EMAIL;
@@ -538,6 +646,7 @@ export function openAuth(then) {
 function closeAuth() {
   if (!dlg) return;
   dlg.hidden = true;
+  dropPad();
   clearInterval(resendT);
   afterAuth = null;
   if (!$('#modal') || $('#modal').hidden) document.body.classList.remove('lock');
