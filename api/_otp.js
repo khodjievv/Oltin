@@ -14,7 +14,7 @@ import nodemailer from 'nodemailer';
 export const CODE_TTL = 10 * 60 * 1000; // a code lives 10 minutes
 export const RESEND_GAP = 45 * 1000; // one new code per address every 45 s
 export const MAX_TRIES = 5; // wrong guesses before the code is thrown away
-export const IP_LIMIT = 8; // codes per IP address per hour
+export const IP_LIMIT = 20; // codes per IP address per hour (a family or office shares one address)
 export const BLOCKED = new Set(['admin@oltin-877da.firebaseapp.com']); // the admin account keeps its password
 
 let svc = null;

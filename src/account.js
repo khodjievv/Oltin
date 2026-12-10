@@ -124,7 +124,10 @@ async function sendEmailCode(email) {
   if (!LIVE) return (demoMail = { email, code: String(Math.floor(100000 + Math.random() * 900000)) }).code;
   const r = await otpCall('otp-send', { email, lang: getLang() });
   if (r.ok) return null;
-  if (r.status === 429) throw t('otp.wait', { s: r.wait || 45 });
+  if (r.status === 429) {
+    const s = r.wait || 45;
+    throw s > 90 ? t('otp.waitMin', { m: Math.ceil(s / 60) }) : t('otp.wait', { s });
+  }
   if (r.status === 400) throw t('err.email');
   if ([0, 404, 405, 503].includes(r.status)) throw Object.assign(new Error('otp off'), { off: true });
   throw t('otp.failed');
