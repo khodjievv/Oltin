@@ -486,7 +486,7 @@ function model3D(E, p, mode) {
   if (mode === 'inside') return E.decorate(E.buildInside(p), p.model.kind, p.id);
   // every home has its own model: villas are composed to match their photograph,
   // plus lawn, flowers, cars, garage, fountain, garden lamps and clouds around it
-  return E.decorate(E.hasSignature(p.id) ? E.buildSignature(p.id) : E.buildModel(p), p.model.kind, p.id);
+  return E.decorate(E.hasSignature(p.id) ? E.buildSignature(p.id) : E.buildModel(p), p.model.kind, p.id, { street: true });
 }
 function setTab(t) {
   tab = t;

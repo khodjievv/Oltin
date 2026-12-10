@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { pbrMat } from './assets.js';
 import { ground, fixture } from './geo.js';
 import { garage, fountain, gardenLamp } from './furniture.js';
+import { neighbourhood } from './neighbourhood.js';
 
 // ---------- grass ----------
 function grassClump() {
@@ -153,7 +154,7 @@ function clouds(group) {
 // ---------- entry ----------
 const inRect = (x, z, [x0, z0, x1, z1], pad = 0) => x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad;
 
-export function decorate(model, kind, id = '') {
+export function decorate(model, kind, id = '', { street = false } = {}) {
   const u = model.userData;
   if (u.noDecor) return model;
   const c = u.focus.center, r = u.focus.radius;
@@ -244,6 +245,9 @@ export function decorate(model, kind, id = '') {
     spots.forEach(([x, z], i) => deco.add(gardenLamp(x, z, fx, { light: i < 5, rot: Math.atan2(c.x - x, c.z - z) })));
     for (const [x, z] of spots) blocked.push([x - 0.6, z - 0.6, x + 0.6, z + 0.6]);
   }
+
+  // a street with neighbours in front of villas and mansions (outside view only)
+  if (estate && street) blocked.push(...neighbourhood(deco, u, kind, h, u.noPad ? null : pad));
 
   // solid things a walker cannot pass: garage, fountain, lamps, cars
   u.solid = blocked.slice((u.noGrass || []).length + 1).concat(parking.map(([x, z, rot]) => {

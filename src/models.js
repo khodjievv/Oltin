@@ -4,6 +4,7 @@ import { pbrMat } from './engine/assets.js';
 import { boxGeo, plant, fixture } from './engine/geo.js';
 import { fountain, FM } from './engine/furniture.js';
 import { buildFloors } from './engine/interior.js';
+import { cityGrid } from './engine/neighbourhood.js';
 
 export function rng(seed = 1) {
   let a = seed >>> 0;
@@ -75,7 +76,7 @@ function getCurtainTexture() {
 }
 
 let roofMat;
-function towerGlass(rx, ry, color) {
+export function towerGlass(rx, ry, color) {
   const t = getWindowTexture().clone();
   const cm = getCurtainTexture().clone();
   t.repeat.set(rx, ry);
@@ -431,8 +432,14 @@ export function buildTower(o = {}) {
   const night = [...M.night];
   const towerFx = [];
 
-  g.add(box(320, 0.03, 320, M.asphalt, 0, -0.025, 0));
   g.add(box(90, 0.05, 90, M.paving, 0, -0.02, 0));
+  // a lawn ring around the plaza, under the grass and trees
+  const lawnRing = new THREE.Mesh(new THREE.RingGeometry(W / 2 + 9, W / 2 + 17, 64), pbrMat('leafy_grass', { meters: 4, color: '#98b475' }));
+  lawnRing.rotation.x = -Math.PI / 2;
+  lawnRing.position.y = 0.04;
+  lawnRing.receiveShadow = true;
+  lawnRing.userData.noShadow = true;
+  g.add(lawnRing);
   g.add(box(W + 16, by, W + 16, M.wall2, 0, 0, 0));
   g.add(box(W + 16.2, 3.4, W + 16.2, M.glass, 0, 0.3, 0));
   g.add(box(W + 17, 0.4, W + 17, M.wall, 0, by, 0));
@@ -551,18 +558,9 @@ export function buildTower(o = {}) {
   }
   g.add(box(10, 0.15, 3, M.water, 0, 0, W / 2 + 10.5));
 
-  // neighbouring context towers
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + r() * 0.4;
-    const d = 85 + r() * 60;
-    const h = 25 + r() * N * fh * 0.7;
-    const w = 10 + r() * 8;
-    const round = r() < 0.3;
-    const mat = round ? towerGlass(w / 8, h / fh / 32, '#56616b') : towerGlass(1 / 16, 1 / (32 * fh), '#56616b');
-    night.push([mat, 0.3 + r() * 0.3, 0]);
-    const t = round ? cyl(w / 2, w / 2, h, mat, Math.cos(a) * d, 0, Math.sin(a) * d, 24) : box(w, h, w, mat, Math.cos(a) * d, 0, Math.sin(a) * d);
-    g.add(t);
-  }
+  // the city around it: streets, parks and neighbouring towers
+  cityGrid(g, { W, N, fh, seed: o.seed || 5, night });
+  g.userData.ground = false;
 
   g.userData.night = night;
   g.traverse((o) => o.isLight && (o.intensity = 0));
