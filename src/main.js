@@ -274,7 +274,7 @@ function heroVideo(host) {
     ['wheel', 'touchmove', 'keydown'].forEach((t) => addEventListener(t, stop, o));
     setTimeout(() => ac.abort(), 3600);
   }
-  // when the fly-in reaches its end the page rests there ~5.5 s before the chooser can slide in
+  // when the fly-in reaches its end the page rests there 3 s before the chooser can slide in
   let armed = true, holdUntil = 0, ty = 0;
   const holding = () => performance.now() < holdUntil;
   addEventListener('scroll', () => {
@@ -283,7 +283,7 @@ function heroVideo(host) {
     if (scrollY < span * 0.6) armed = true;
     if (armed && scrollY >= span) {
       armed = false;
-      holdUntil = performance.now() + 5500;
+      holdUntil = performance.now() + 3000;
     }
     if (holding() && scrollY > span) scrollTo(0, span);
   }, { passive: true });
