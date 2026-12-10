@@ -1033,3 +1033,19 @@ body.plain .choose-page .pick { padding-top: 40px; }
   .my-acts { grid-column: 1 / -1; }
   .own-head { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- Inside: only the camera on screen ---------- */
+.pane-3d.is-inside .v-ctrl,
+.pane-3d.is-inside .timebar,
+.pane-3d.is-inside .v-levels,
+.pane-3d.is-inside .v-map,
+.pane-3d.is-inside .walk-hud { display: none !important; }
+
+/* ---------- video fly-in, steered by scroll / swipe ---------- */
+.fly-intro { position: absolute; inset: 0; z-index: 6; background: #111; touch-action: none; cursor: ns-resize; transition: opacity .6s ease; }
+.fly-intro video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.fly-intro.out { opacity: 0; pointer-events: none; }
+.fly-cue { position: absolute; left: 50%; bottom: 26px; width: 22px; height: 36px; margin-left: -11px; border: 1.5px solid rgba(255,255,255,.85); border-radius: 12px; transition: opacity .4s; }
+.fly-cue::after { content: ''; position: absolute; left: 50%; top: 7px; width: 3px; height: 7px; margin-left: -1.5px; border-radius: 2px; background: #fff; animation: flyCue 1.6s ease-in-out infinite; }
+.fly-intro.moved .fly-cue { opacity: 0; }
+@keyframes flyCue { 0% { transform: translateY(0); opacity: 1; } 70% { transform: translateY(12px); opacity: 0; } 100% { opacity: 0; } }

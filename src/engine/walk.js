@@ -253,7 +253,27 @@ export class Walk {
     this.go(Math.min(this.stops.length - 1, this.idx + 1));
   }
   prev() {
+    if (this.idx === 0 && this.opts.onTop) return this.opts.onTop();
     this.go(Math.max(0, this.idx - 1));
+  }
+  /** stand in a room straight away, with no slide (used after the video intro) */
+  jump(i) {
+    const s = this.stops[i];
+    if (!s) return;
+    this.fly = null;
+    this.fade.style.opacity = '';
+    this.idx = i;
+    this.x = s.x;
+    this.z = s.z;
+    this.eyeY = this._floorY(s.x, s.z, s.li) + EYE;
+    this.yaw = s.yaw;
+    this.pitch = -0.17;
+    this.settle = 0;
+    if (s.li !== this.level) {
+      this.level = s.li;
+      this.opts.onLevel?.(s.li);
+    }
+    this._show();
   }
   goLevel(li) {
     const i = this.stops.findIndex((s) => s.li === li);
@@ -323,7 +343,7 @@ export class Walk {
       lock = now + 700;
     }, { ...sig, passive: false });
     window.addEventListener('keydown', (e) => {
-      if (!this.on || !this.canvas.offsetParent) return;
+      if (!this.on || this.blocked || !this.canvas.offsetParent) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       const k = e.key;
       if (k === 'ArrowDown' || k === 'PageDown') this.next();

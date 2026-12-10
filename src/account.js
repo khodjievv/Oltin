@@ -569,7 +569,8 @@ export const ACCOUNT_PAGES = {
         <div class="sell-steps"><h2>${t('sell.steps')}</h2><ol>${[1, 2, 3, 4].map((i) => `<li><span>0${i}</span>${t('sell.s' + i)}</li>`).join('')}</ol></div>
       </section>`),
     bind(view, plan) {
-      if (!plan || !ACCOUNT.plans[plan]) return;
+      // advertising a home starts with signing in: the dialog opens as soon as the sell page does
+      if (!plan || !ACCOUNT.plans[plan]) return void (verified() || openAuth());
       const show = () => {
         if (!$('#sellHost', view)) return;
         $('#sellHost', view).innerHTML = formHTML(plan);
