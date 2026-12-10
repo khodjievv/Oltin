@@ -1,6 +1,7 @@
 // Strings for sign-in, plans and owner listings
 export const ACCOUNT_T = {
   en: {
+    'err.emailOff': "Email sign-in is not switched on yet. Please try again later or continue with Google.",
     'acc.email': "Continue with email",
     'acc.inT': "Welcome back",
     'acc.upT': "Create your account",
@@ -154,6 +155,7 @@ export const ACCOUNT_T = {
     'my.confirmDelete': 'Delete this listing? This cannot be undone.',
   },
   ru: {
+    'err.emailOff': "Вход по email пока не включён. Попробуйте позже или войдите через Google.",
     'acc.email': "Войти по email",
     'acc.inT': "С возвращением",
     'acc.upT': "Создать аккаунт",
@@ -307,6 +309,7 @@ export const ACCOUNT_T = {
     'my.confirmDelete': 'Удалить объявление? Это нельзя отменить.',
   },
   uz: {
+    'err.emailOff': "Email orqali kirish hali yoqilmagan. Keyinroq urinib ko‘ring yoki Google orqali kiring.",
     'acc.email': "Email orqali kirish",
     'acc.inT': "Xush kelibsiz",
     'acc.upT': "Hisob yaratish",

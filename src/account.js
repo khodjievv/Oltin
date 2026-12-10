@@ -504,7 +504,7 @@ async function onDialogSubmit(e) {
       step(verified() ? 'done' : 'check');
     } catch (err) {
       busy(false);
-      showErr(err);
+      showErr(/operation-not-allowed/.test(err?.code || '') ? t('err.emailOff') : err);
     }
     return;
   }
