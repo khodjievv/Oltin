@@ -1,7 +1,8 @@
 rules_version = '2';
 // Owner listings, visitor requests (leads) and the admin list.
 // A listing is created "unpaid" by its owner (signed in, email confirmed).
-// Only the payment server (Admin SDK, which skips these rules) can set status "live" and "expires".
+// Only the server (api/wallet.js, Admin SDK, which skips these rules) can set status "live" and "expires",
+// after taking the plan price from the owner's balance. Balances can be read by their owner and never written here.
 service cloud.firestore {
   match /databases/{database}/documents {
     // the "admin" login (admin@oltin-877da.firebaseapp.com, created in the console) or any uid listed in "admins"
@@ -27,16 +28,26 @@ service cloud.firestore {
       allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated', 'note']);
     }
 
+    // balances and their history: written only by the server
+    match /wallets/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+      match /tx/{id} {
+        allow read: if request.auth != null && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
     match /listings/{id} {
       function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
       function owner() { return request.auth != null && request.auth.uid == resource.data.uid; }
       function sane(d) {
-        return d.plan in ['pro', 'proplus']
+        return d.plan in ['free', 'pro', 'proplus']
           && d.title is string && d.title.size() <= 80
           && d.desc is string && d.desc.size() <= 3000
           && d.price is number && d.price > 0
           && d.phone is string && d.phone.size() >= 9 && d.phone.size() <= 16
-          && d.photos is list && d.photos.size() >= 3 && d.photos.size() <= (d.plan == 'proplus' ? 25 : 10);
+          && d.photos is list && d.photos.size() >= 3 && d.photos.size() <= (d.plan == 'proplus' ? 25 : d.plan == 'pro' ? 10 : 5);
       }
 
       allow read: if resource.data.status == 'live' || owner() || admin();

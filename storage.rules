@@ -1,11 +1,11 @@
 rules_version = '2';
-// Listing photos: anyone can view; only the signed-in owner can upload into their own folder.
+// Listing photos: anyone can view; only the signed-in owner (confirmed email or phone) can upload into their own folder.
 service firebase.storage {
   match /b/{bucket}/o {
     match /listings/{uid}/{listing}/{file} {
       allow read: if true;
       allow write: if request.auth != null && request.auth.uid == uid
-        && request.auth.token.phone_number != null
+        && (request.auth.token.email_verified == true || request.auth.token.phone_number != null)
         && request.resource.size < 6 * 1024 * 1024
         && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null && request.auth.uid == uid;

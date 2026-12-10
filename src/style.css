@@ -1281,3 +1281,34 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 @keyframes lcFade { from { opacity: 0; } }
 @keyframes lcIn { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
 @media (prefers-reduced-motion: reduce) { .lc-modal-bg, .lc-modal-box { animation: none; } }
+
+/* ---------- plans: Free, Pro, Pro+ ---------- */
+.plans.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 1180px; }
+.plan.free { background: var(--paper); border-style: dashed; }
+@media (max-width: 1000px) { .plans.three { grid-template-columns: 1fr; max-width: 560px; } }
+
+/* ---------- price: USD or UZS ---------- */
+.price-in { display: flex; align-items: stretch; gap: 0; }
+.sell-form .price-in input { flex: 1; min-width: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; font-variant-numeric: tabular-nums; }
+.ccy { display: flex; border: 1px solid var(--line); border-left: 0; border-radius: 0 4px 4px 0; overflow: hidden; }
+.ccy button { padding: 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; background: #fff; color: inherit; border: 0; cursor: pointer; }
+.ccy button + button { border-left: 1px solid var(--line); }
+.ccy button[aria-checked='true'] { background: var(--green); color: #fff; }
+
+/* ---------- balance ---------- */
+.bal-card { display: grid; gap: 18px; margin: 8px 0 34px; padding: 26px 28px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.bal-now span { display: block; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; }
+.bal-now b { display: block; margin-top: 6px; font: 400 44px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.topup-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.topup .fine { margin-top: 10px; }
+.bal-tx summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.bal-tx ul { list-style: none; margin-top: 12px; display: grid; }
+.bal-tx li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.bal-tx small { opacity: 0.6; }
+.bal-tx b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bal-tx b.in { color: #2f7a4a; }
+.bal-bar { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 14px 0 24px; padding: 14px 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 4px; font-size: 14px; }
+.bal-gate { max-width: 620px; padding: 34px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.bal-gate h1 { font: 400 38px/1.1 var(--serif); margin-bottom: 12px; }
+.bal-gate p { margin-bottom: 20px; }
+@media (max-width: 760px) { .bal-card, .bal-gate { padding: 22px 18px; } .bal-now b { font-size: 36px; } .bal-tx li { grid-template-columns: 1fr auto; } .bal-tx small { display: none; } }

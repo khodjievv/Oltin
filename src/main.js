@@ -43,7 +43,7 @@ function fmt(v, compact = false) {
   if (state.currency === 'USD') return compact ? (v >= 1e6 ? `$${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M` : `$${Math.round(v / 1e3)}K`) : usd.format(v);
   const u = v * UZS_RATE;
   if (compact) return u >= 1e9 ? `${(u / 1e9).toFixed(1)} ${t('m.bn')}` : `${Math.round(u / 1e6)} ${t('m.mln')}`;
-  return u >= 1e9 ? `${(u / 1e9).toFixed(2)} ${t('m.bnUZS')}` : `${new Intl.NumberFormat('ru-RU').format(Math.round(u / 1e6))} ${t('m.mlnUZS')}`;
+  return u >= 1e9 ? `${(u / 1e9).toFixed(2).replace(/\.?0+$/, '')} ${t('m.bnUZS')}` : `${new Intl.NumberFormat('en-US').format(Math.round(u / 1e6))} ${t('m.mlnUZS')}`;
 }
 function toast(msg) {
   const t = $('#toast');
@@ -83,6 +83,7 @@ function initControls() {
       state.currency = b.dataset.cur;
       localStorage.setItem('oltin.currency', state.currency);
       renderPrices();
+      dispatchEvent(new Event('oltin:currency')); // owner pages show plans and balance in the same currency
     }),
   );
   $('#savedBtn').addEventListener('click', () => {

@@ -352,7 +352,9 @@ export const ACCOUNT = {
   },
   // sign-in buttons, in this order
   providers: ['google', 'apple', 'facebook', 'microsoft'],
+  // prices in so'm; api/wallet.js has the same list (the server decides what is charged)
   plans: {
+    free: { price: 0, photos: 5, days: 7 },
     pro: { price: 199000, photos: 10, days: 30 },
     proplus: { price: 250000, photos: 25, days: 30 },
   },

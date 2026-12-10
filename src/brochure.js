@@ -8,7 +8,10 @@ import { floorPlanHTML } from './extras.js';
 const SITE = 'https://oltin-rose.vercel.app';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const usd = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
-const uzs = (v) => `≈ ${new Intl.NumberFormat('ru-RU').format(Math.round((v * UZS_RATE) / 1e6))} ${t('m.mlnUZS')}`;
+const uzs = (v) => {
+  const u = v * UZS_RATE;
+  return `≈ ${u >= 1e9 ? `${(u / 1e9).toFixed(2).replace(/\.?0+$/, '')} ${t('m.bnUZS')}` : `${new Intl.NumberFormat('en-US').format(Math.round(u / 1e6))} ${t('m.mlnUZS')}`}`;
+};
 
 function qrSVG(text) {
   const q = qrcode(0, 'M');

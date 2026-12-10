@@ -16,9 +16,18 @@ const DISTRICTS = [...new Set(PROPERTIES.map((p) => p.district))].sort();
 const DAY = 864e5;
 
 const planName = (k) => t('plan.' + k);
-const som = (v) => `${new Intl.NumberFormat(getLang() === 'en' ? 'en-US' : 'ru-RU').format(v)} ${getLang() === 'ru' ? 'сум' : 'so‘m'}`;
+// every amount is written 1,000,000; plans and balances are kept in so'm and shown in the visitor's currency
+const group = (n) => new Intl.NumberFormat('en-US').format(Math.round(n));
+const som = (v) => `${group(v)} ${getLang() === 'ru' ? 'сум' : 'so‘m'}`;
 const usd = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
-const uzs = (v) => `≈ ${new Intl.NumberFormat('ru-RU').format(Math.round((v * UZS_RATE) / 1e6))} ${t('m.mlnUZS')}`;
+const usd2 = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(v);
+const bigSom = (u) => (u >= 1e9 ? `${(u / 1e9).toFixed(2).replace(/\.?0+$/, '')} ${t('m.bnUZS')}` : u >= 1e6 ? `${group(u / 1e6)} ${t('m.mlnUZS')}` : som(u));
+const uzs = (v) => `≈ ${bigSom(v * UZS_RATE)}`; // v in USD
+const cur = () => (localStorage.getItem('oltin.currency') === 'UZS' ? 'UZS' : 'USD');
+const money = (v) => (cur() === 'USD' ? usd2(Math.round((v / UZS_RATE) * 100) / 100) : som(v)); // v in so'm
+/** an amount in so'm that follows the currency switch */
+const M = (v) => `<span data-som="${v}">${money(v)}</span>`;
+const paintMoney = (root = document) => root.querySelectorAll('[data-som]').forEach((el) => (el.textContent = money(+el.dataset.som)));
 const date = (ms) => new Date(ms).toLocaleDateString(getLang() === 'uz' ? 'uz-Latn-UZ' : getLang(), { day: 'numeric', month: 'long' });
 const digits = (s) => String(s || '').replace(/\D/g, '');
 const tgName = (s) => (String(s || '').trim().replace(/^@|^https?:\/\/t\.me\//, '').match(/^[A-Za-z0-9_]{4,32}$/) || [''])[0];
@@ -269,14 +278,6 @@ const store = {
     await F.setDoc(ref, { ...data, photos, paths, uid: user.uid, status: 'unpaid', created: Date.now() });
     return ref.id;
   },
-  async markPaidDemo(id) {
-    const all = demoList();
-    const l = all.find((x) => x.id === id);
-    if (!l) return;
-    l.status = 'live';
-    l.expires = Date.now() + ACCOUNT.plans[l.plan].days * DAY;
-    demoSave(all);
-  },
   async remove(l) {
     if (!LIVE) return demoSave(demoList().filter((x) => x.id !== l.id));
     const { F, S, db, st } = await FB();
@@ -284,6 +285,104 @@ const store = {
     await F.deleteDoc(F.doc(db, 'listings', l.id));
   },
 };
+// ---------------------------------------------------------------- balance (wallets/{uid}, changed only by api/wallet.js)
+const demoWalletKey = () => 'oltin.wallet.' + user.uid;
+function demoWallet(action, d) {
+  const w = JSON.parse(localStorage.getItem(demoWalletKey()) || '{"balance":0,"tx":[]}');
+  if (action === 'topup') {
+    w.balance += d.amount;
+    w.tx.unshift({ type: 'topup', amount: d.amount, at: Date.now() });
+  } else {
+    const all = demoList();
+    const l = all.find((x) => x.id === d.id);
+    const price = ACCOUNT.plans[l.plan].price;
+    if (w.balance < price) throw Object.assign(new Error('low'), { code: 'wallet/low-balance', need: price - w.balance });
+    w.balance -= price;
+    if (price) w.tx.unshift({ type: 'plan', amount: -price, plan: l.plan, at: Date.now() });
+    l.status = 'live';
+    l.expires = Date.now() + ACCOUNT.plans[l.plan].days * DAY;
+    demoSave(all);
+  }
+  localStorage.setItem(demoWalletKey(), JSON.stringify(w));
+  return { balance: w.balance };
+}
+const wallet = {
+  async get() {
+    if (!user) return { balance: 0, tx: [] };
+    if (!LIVE) return JSON.parse(localStorage.getItem(demoWalletKey()) || '{"balance":0,"tx":[]}');
+    const { F, db } = await FB();
+    const [w, tx] = await Promise.all([
+      F.getDoc(F.doc(db, 'wallets', user.uid)),
+      F.getDocs(F.query(F.collection(db, 'wallets', user.uid, 'tx'), F.orderBy('at', 'desc'), F.limit(20))).catch(() => ({ docs: [] })),
+    ]);
+    return { balance: (w.exists() && w.data().balance) || 0, tx: tx.docs.map((d) => d.data()) };
+  },
+  async call(action, data) {
+    if (!LIVE) return demoWallet(action, data);
+    const { auth } = await FB();
+    const token = await auth.currentUser.getIdToken();
+    let r;
+    try {
+      r = await fetch('/api/wallet', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ action, ...data }) });
+    } catch {
+      throw Object.assign(new Error('offline'), { code: 'wallet/offline' });
+    }
+    let j = {};
+    try { j = await r.json(); } catch {}
+    if (!r.ok) throw Object.assign(new Error(j.error || 'failed'), { code: 'wallet/' + (j.error || r.status), need: j.need });
+    return j;
+  },
+  topup: (amount) => wallet.call('topup', { amount }),
+  pay: (id) => wallet.call('pay', { id }),
+};
+const walletErr = (e) => {
+  const c = String(e?.code || '').replace('wallet/', '');
+  if (c === 'low-balance') return t('bal.low', { need: money(e.need || 0) });
+  if (c === 'free-used') return t('bal.freeUsed');
+  if (c === 'topup-off') return t('bal.topupOff');
+  if (c === 'too-much') return t('bal.tooMuch');
+  if (c === 'signed-out' || c === 'not-verified') return t('acc.p');
+  return t('err.generic') + (c ? ` (${c})` : '');
+};
+const TOPUPS = [100000, 250000, 500000, 1000000];
+/** amount chips; `need` (so'm still missing) comes first when the balance is short */
+const topupHTML = (need = 0) => {
+  const amounts = need > 0 ? [Math.max(10000, Math.ceil(need / 1000) * 1000), ...TOPUPS.filter((a) => a > need)].slice(0, 4) : TOPUPS;
+  return `<div class="topup"><div class="topup-chips">${amounts.map((a, i) => `<button type="button" class="btn ${i === 0 && need > 0 ? 'btn-green' : 'btn-ghost'}" data-topup="${a}">+ ${M(a)}</button>`).join('')}</div>
+    <p class="fine">${t('bal.demo')}</p></div>`;
+};
+/** the demo card checkout, then the server adds the money */
+async function topUp(amount) {
+  const keys = ['payTo', 'number', 'name', 'expiry', 'cvc', 'pay', 'processing', 'paid', 'note', 'walletNote', 'errNumber', 'errName', 'errExp', 'errCvc', 'declined', 'card', 'total', 'chooseCard', 'holder', 'expires', 'namePh', 'fine', 'done'];
+  const { openCheckout } = await import('./ui/checkout-modal.js');
+  return new Promise((done) => {
+    openCheckout({
+      amount,
+      merchant: `Oltin · ${t('bal.h')}`,
+      locale: { en: 'en-US', ru: 'ru-RU', uz: 'uz-Latn-UZ' }[getLang()] || 'en-US',
+      text: Object.fromEntries(keys.map((k) => [k, t('lc.' + k)])),
+      closeLabel: t('pay.close'),
+      onPaid: async () => {
+        try {
+          await wallet.topup(amount);
+          ctx.toast(t('bal.added', { sum: money(amount) }));
+          done(true);
+        } catch (e) {
+          ctx.toast(walletErr(e));
+          done(false);
+        }
+      },
+    });
+  });
+}
+const balanceHTML = (w) => `<div class="bal-card" id="balCard">
+    <div class="bal-now"><span>${t('bal.h')}</span><b>${M(w.balance)}</b></div>
+    ${topupHTML()}
+    <details class="bal-tx"${w.tx.length ? '' : ' hidden'}><summary>${t('bal.history')}</summary><ul>${w.tx
+      .map((x) => `<li><span>${x.type === 'topup' ? t('bal.tx.topup') : t('bal.tx.plan', { plan: planName(x.plan) })}</span><small>${date(x.at)}</small><b class="${x.amount > 0 ? 'in' : 'out'}">${x.amount > 0 ? '+' : '−'} ${M(Math.abs(x.amount))}</b></li>`)
+      .join('')}</ul></details>
+  </div>`;
+
 // ---------------------------------------------------------------- leads (call-backs, viewings, assistant) for the admin panel
 const LEAD_KEYS = ['kind', 'name', 'phone', 'email', 'topic', 'date', 'time', 'message', 'property', 'via', 'wish', 'homes', 'lang', 'page', 'at'];
 const demoLeads = () =>
@@ -338,31 +437,6 @@ async function shrink(file) {
 }
 
 // ---------------------------------------------------------------- payment links
-function payLinks(l) {
-  const sum = ACCOUNT.plans[l.plan].price;
-  const back = `${location.origin}${location.pathname}#/account`;
-  const out = [];
-  // Payme checkout: the account field ("order_id") must match the one set in the Payme merchant cabinet
-  if (ACCOUNT.payme.merchant) out.push(['payme', `https://checkout.paycom.uz/${btoa(`m=${ACCOUNT.payme.merchant};ac.order_id=${l.id};a=${sum * 100};c=${back}`)}`]);
-  if (ACCOUNT.click.service && ACCOUNT.click.merchant)
-    out.push(['click', `https://my.click.uz/services/pay?service_id=${ACCOUNT.click.service}&merchant_id=${ACCOUNT.click.merchant}&amount=${sum}&transaction_param=${encodeURIComponent(l.id)}&return_url=${encodeURIComponent(back)}`]);
-  return out;
-}
-function payHTML(l) {
-  const links = payLinks(l);
-  return `<div class="pay">
-    <h2>${t('pay.h')}</h2>
-    <div class="pay-row"><span>${esc(l.title)} · ${planName(l.plan)} · ${t('sell.month')}</span><b>${som(ACCOUNT.plans[l.plan].price)}</b></div>
-    <div class="pay-row total"><span>${t('pay.total')}</span><b>${som(ACCOUNT.plans[l.plan].price)}</b></div>
-    <div class="pay-btns">
-      ${links.map(([k, href]) => `<a class="btn pay-${k}" href="${esc(href)}" rel="noopener">${t('pay.' + k)}</a>`).join('')}
-      ${!links.length ? `<p class="pay-note">${t('pay.notSet')}</p>` : ''}
-      <button class="btn btn-green" type="button" data-liquid-pay="${esc(l.id)}" data-plan="${esc(l.plan)}">${t('pay.card')}</button>
-      ${!LIVE ? `<button class="btn btn-ghost" data-demo-pay="${esc(l.id)}">${t('pay.demo')}</button>` : ''}
-    </div>
-    <p class="fine">${t('pay.after')}</p>
-  </div>`;
-}
 
 // ---------------------------------------------------------------- sign-in dialog
 const ICONS = {
@@ -695,12 +769,12 @@ export async function renderOwners() {
 // ---------------------------------------------------------------- pages (#/sell, #/sell/<plan>, #/account, #/owners, #/owner/<id>)
 const planCard = (k) => {
   const p = ACCOUNT.plans[k];
-  const n = k === 'pro' ? 4 : 6;
-  return `<div class="plan${k === 'proplus' ? ' plus' : ''}">
+  const n = { free: 4, pro: 4, proplus: 6 }[k];
+  return `<div class="plan${k === 'proplus' ? ' plus' : ''}${k === 'free' ? ' free' : ''}">
     ${k === 'proplus' ? `<span class="plan-tag">${t('sell.popular')}</span>` : ''}
     <h3>${planName(k)}</h3>
-    <div class="plan-price"><b>${som(p.price)}</b><span>${t('sell.month')}</span></div>
-    <ul>${Array.from({ length: n }, (_, i) => `<li>${t(`plan.${k}.${i + 1}`, { n: p.photos })}</li>`).join('')}</ul>
+    <div class="plan-price"><b>${M(p.price)}</b><span>${t('sell.days', { n: p.days })}</span></div>
+    <ul>${Array.from({ length: n }, (_, i) => `<li>${t(`plan.${k}.${i + 1}`, { n: p.photos, d: p.days })}</li>`).join('')}</ul>
     <a class="btn ${k === 'proplus' ? 'btn-green' : 'btn-ghost'}" href="#/sell/${k}">${t('sell.choose', { plan: planName(k) })}</a>
   </div>`;
 };
@@ -720,7 +794,7 @@ function formHTML(plan) {
         <label>${t('form.district')}<input name="district" list="districtList" required maxlength="60"><datalist id="districtList">${DISTRICTS.map((d) => `<option value="${esc(d)}">`).join('')}</datalist></label>
         <label class="wide">${t('form.titleL')}<input name="title" required maxlength="80" placeholder="${esc(t('form.titlePh'))}"></label>
         <label class="wide">${t('form.address')}<input name="address" maxlength="120" autocomplete="street-address"></label>
-        <label>${t('form.price')}<input name="price" type="number" inputmode="numeric" min="1000" step="1000" required><small class="uzs" id="uzsOut"></small></label>
+        <label class="price-l">${t('form.price')}<span class="price-in"><input name="price" type="text" inputmode="numeric" autocomplete="off" required placeholder="1,000,000"><span class="ccy" role="radiogroup" aria-label="${esc(t('form.ccy'))}">${['USD', 'UZS'].map((c) => `<button type="button" role="radio" data-ccy="${c}" aria-checked="${c === cur()}">${c}</button>`).join('')}</span></span><small class="uzs" id="uzsOut"></small></label>
         ${num('area', 'form.area', { min: 20 })}
         ${num('plot', 'form.plot', { req: false, min: 0 })}
         ${num('beds', 'form.beds', { max: 30 })}
@@ -735,9 +809,9 @@ function formHTML(plan) {
       </div>
       <label class="check"><input type="checkbox" name="owner" required><span>${t('form.owner')}</span></label></fieldset>
       <p class="form-err" role="alert" hidden></p>
-      <button class="btn btn-green big" type="submit">${t('form.next')} <span class="arr">→</span></button>
+      <button class="btn btn-green big" type="submit">${P.price ? t('form.publish', { price: M(P.price) }) : t('form.publishFree')} <span class="arr">→</span></button>
+      <p class="fine">${P.price ? t('bal.cost', { price: M(P.price), d: P.days }) : t('bal.costFree', { d: P.days })}</p>
     </form>
-    <div id="payHost"></div>
   </section>`;
 }
 
@@ -774,7 +848,32 @@ function bindForm(view, plan) {
     if (cv) files.unshift(files.splice(+cv.dataset.cover, 1)[0]);
     paint();
   });
-  form.price.addEventListener('input', () => ($('#uzsOut', view).textContent = +form.price.value ? uzs(+form.price.value) : ''));
+  // the price: typed in USD or so'm, shown as 1,000,000 while typing, kept in USD
+  let ccy = cur();
+  const priceNum = () => +digits(form.price.value);
+  const priceUSD = () => (ccy === 'USD' ? priceNum() : Math.round(priceNum() / UZS_RATE));
+  const showOther = () => {
+    const n = priceNum();
+    $('#uzsOut', view).textContent = !n ? '' : ccy === 'USD' ? uzs(n) : `≈ ${usd(n / UZS_RATE)}`;
+  };
+  form.price.addEventListener('input', () => {
+    const el = form.price;
+    const before = digits(el.value.slice(0, el.selectionStart)).length; // keep the caret after the same digit
+    const d = digits(el.value).replace(/^0+/, '').slice(0, 15);
+    el.value = d ? group(+d) : '';
+    let pos = 0;
+    for (let seen = 0; pos < el.value.length && seen < before; pos++) if (/\d/.test(el.value[pos])) seen++;
+    el.setSelectionRange(pos, pos);
+    showOther();
+  });
+  view.querySelectorAll('[data-ccy]').forEach((b) =>
+    b.addEventListener('click', () => {
+      ccy = b.dataset.ccy;
+      view.querySelectorAll('[data-ccy]').forEach((x) => x.setAttribute('aria-checked', x === b));
+      showOther();
+      form.price.focus();
+    }),
+  );
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -786,9 +885,10 @@ function bindForm(view, plan) {
     }
     const v = Object.fromEntries(new FormData(form));
     if (digits(v.phone).length < 9) return say(t('err.phone'));
+    if (priceUSD() < 1000) return say(t('form.priceMin', { min: ccy === 'USD' ? usd(1000) : som(1000 * UZS_RATE) }));
     const data = {
       plan, type: TYPES.includes(v.type) ? v.type : 'Villa', title: v.title.trim(), district: v.district.trim(), address: v.address.trim(),
-      price: +v.price, area: +v.area, plot: +v.plot || 0, beds: +v.beds, baths: +v.baths, levels: +v.levels, desc: v.desc.trim(),
+      price: priceUSD(), ccy, area: +v.area, plot: +v.plot || 0, beds: +v.beds, baths: +v.baths, levels: +v.levels, desc: v.desc.trim(),
       name: v.name.trim(), phone: v.phone.replace(/[^\d+]/g, '').slice(0, 16), tg: tgName(v.tg),
     };
     const btn = $('button[type=submit]', form);
@@ -796,10 +896,28 @@ function bindForm(view, plan) {
     try {
       const blobs = [];
       for (const f of files) blobs.push(await shrink(f.file));
-      const id = await store.create(data, blobs, (k) => (btn.textContent = t('form.saving', { n: Math.round(k * 100) })));
-      form.hidden = true;
-      $('#payHost', view).innerHTML = payHTML({ ...data, id });
-      $('#payHost', view).scrollIntoView({ behavior: 'smooth' });
+      const label = btn.innerHTML;
+      let id;
+      try {
+        id = await store.create(data, blobs, (k) => (btn.textContent = t('form.saving', { n: Math.round(k * 100) })));
+      } catch (err2) {
+        console.warn(err2);
+        btn.disabled = false;
+        btn.innerHTML = label;
+        return say(t('err.generic') + (err2?.code ? ` (${err2.code})` : ''));
+      }
+      btn.textContent = t('bal.publishing');
+      try {
+        await wallet.pay(id); // the price leaves the balance and the home goes live, both on the server
+      } catch (err3) {
+        // the listing is saved: it waits in My account until it is paid for
+        form.hidden = true;
+        $('#sellHost', view).insertAdjacentHTML('beforeend', `<div class="own-empty"><p>${walletErr(err3)}</p><a class="btn btn-green" href="#/account">${t('my.h1')}</a></div>`);
+        return;
+      }
+      ctx.toast(t('bal.published'));
+      renderOwners();
+      location.hash = `#/owner/${id}`;
     } catch (err2) {
       console.warn(err2);
       btn.disabled = false;
@@ -848,15 +966,29 @@ export const ACCOUNT_PAGES = {
     plain: true,
     html: (plan) => (plan && ACCOUNT.plans[plan] ? `<div id="sellHost">${loading}</div>` : `<section class="sell-page">
         <div class="sell-hero"><span class="eyebrow">${t('sell.eyebrow')}</span><h1>${t('sell.h1')}</h1><p>${t('sell.p')}</p></div>
-        <div class="plans">${planCard('pro')}${planCard('proplus')}</div>
+        <div class="plans three">${planCard('free')}${planCard('pro')}${planCard('proplus')}</div>
         <div class="sell-steps"><h2>${t('sell.steps')}</h2><ol>${[1, 2, 3, 4].map((i) => `<li><span>0${i}</span>${t('sell.s' + i)}</li>`).join('')}</ol></div>
       </section>`),
     bind(view, plan) {
       // advertising a home starts with signing in: the dialog opens as soon as the sell page does
       if (!plan || !ACCOUNT.plans[plan]) return void (verified() || openAuth());
-      const show = () => {
+      const P = ACCOUNT.plans[plan];
+      const show = async () => {
+        const host = $('#sellHost', view);
+        if (!host) return;
+        // pay first: the form opens once the balance covers the plan
+        const w = P.price ? await wallet.get().catch(() => ({ balance: 0, tx: [] })) : { balance: 0 };
         if (!$('#sellHost', view)) return;
-        $('#sellHost', view).innerHTML = formHTML(plan);
+        const need = P.price - w.balance;
+        const bar = P.price ? `<div class="bal-bar"><span>${t('bal.h')}: <b>${M(w.balance)}</b></span><span>${t('bal.plan', { plan: planName(plan) })}: <b>${M(P.price)}</b></span></div>` : '';
+        if (need > 0) {
+          host.innerHTML = `<section class="sell-form-page"><a class="back" href="#/sell">← ${t('nav.sell')}</a>${bar}
+            <div class="bal-gate"><h1>${t('bal.gateH')}</h1><p>${t('bal.gateP', { plan: planName(plan), price: M(P.price), need: M(need) })}</p>${topupHTML(need)}</div></section>`;
+          view._afterTopup = show;
+          return;
+        }
+        host.innerHTML = formHTML(plan);
+        if (bar) $('.sell-form-page h1', host).insertAdjacentHTML('afterend', bar);
         applyStatic(view);
         bindForm(view, plan);
       };
@@ -866,7 +998,7 @@ export const ACCOUNT_PAGES = {
   },
   account: {
     plain: true,
-    html: () => `<section class="my-page"><div class="my-head"><h1>${t('my.h1')}</h1><div id="myWho"></div></div><h2>${t('my.listings')}</h2><div id="myList">${loading}</div><div id="payHost"></div></section>`,
+    html: () => `<section class="my-page"><div class="my-head"><h1>${t('my.h1')}</h1><div id="myWho"></div></div><div id="myBal"></div><h2>${t('my.listings')}</h2><div id="myList">${loading}</div></section>`,
     async bind(view) {
       const paint = async () => {
         if (!verified()) {
@@ -876,15 +1008,17 @@ export const ACCOUNT_PAGES = {
         }
         $('#myWho', view).innerHTML = `<span>${t('acc.welcome', { name: esc(user.name || user.email || user.phone) })}</span><a class="btn btn-ghost" href="#/admin" data-admin-link hidden>Admin</a><button class="btn btn-ghost" data-sign-out>${t('acc.signOut')}</button>`;
         isAdmin().then((a) => a && $('[data-admin-link]', view)?.removeAttribute('hidden'));
-        const mine = await store.listMine();
+        const [mine, w] = await Promise.all([store.listMine(), wallet.get().catch(() => ({ balance: 0, tx: [] }))]);
+        $('#myBal', view).innerHTML = balanceHTML(w);
         $('#myList', view).innerHTML = mine.length
           ? `<div class="my-list">${mine.map((l) => `<div class="my-row"><img src="${esc(l.photos[0])}" alt=""><div><b>${esc(l.title)}</b><span>${planName(l.plan)} · ${usd(l.price)}</span>${statusText(l)}</div>
-              <div class="my-acts">${l.status !== 'live' ? `<button class="btn btn-green" data-pay="${esc(l.id)}">${t('my.pay')}</button>` : `<a class="btn btn-ghost" href="#/owner/${esc(l.id)}">${t('my.view')}</a>`}<button class="link" data-del="${esc(l.id)}">${t('my.delete')}</button></div></div>`).join('')}</div>
+              <div class="my-acts">${!isLive(l) ? `<button class="btn btn-green" data-pay="${esc(l.id)}">${ACCOUNT.plans[l.plan]?.price ? t('form.publish', { price: M(ACCOUNT.plans[l.plan].price) }) : t('form.publishFree')}</button>` : `<a class="btn btn-ghost" href="#/owner/${esc(l.id)}">${t('my.view')}</a>`}<button class="link" data-del="${esc(l.id)}">${t('my.delete')}</button></div></div>`).join('')}</div>
              <a class="btn btn-ghost" href="#/sell">${t('my.new')}</a>`
           : `<div class="own-empty"><p>${t('my.none')}</p><a class="btn btn-green" href="#/sell">${t('my.new')}</a></div>`;
         view._mine = mine;
       };
       view._paint = paint;
+      view._afterTopup = paint;
       await paint();
     },
   },
@@ -1005,37 +1139,26 @@ export async function initAccount(c) {
   document.addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-auth]')) return openAuth(() => dispatchEvent(new HashChangeEvent('hashchange')));
     if (e.target.closest('[data-sign-out]')) return signOut();
-    const lp = e.target.closest('[data-liquid-pay]');
-    if (lp) {
-      // the liquid-glass card checkout: a demo, it never sends card details anywhere
-      const id = lp.dataset.liquidPay, plan = lp.dataset.plan;
-      const keys = ['payTo', 'number', 'name', 'expiry', 'cvc', 'pay', 'processing', 'paid', 'note', 'walletNote', 'errNumber', 'errName', 'errExp', 'errCvc', 'declined', 'card', 'total', 'chooseCard', 'holder', 'expires', 'namePh', 'fine', 'done'];
-      const { openCheckout } = await import('./ui/checkout-modal.js');
-      return openCheckout({
-        amount: ACCOUNT.plans[plan].price,
-        merchant: `Oltin · ${planName(plan)}`,
-        locale: { en: 'en-US', ru: 'ru-RU', uz: 'uz-Latn-UZ' }[getLang()] || 'en-US',
-        text: Object.fromEntries(keys.map((k) => [k, t('lc.' + k)])),
-        closeLabel: t('pay.close'),
-        onPaid: async () => {
-          if (LIVE) return ctx.toast(t('pay.cardLive')); // only the payment server can make a listing live
-          await store.markPaidDemo(id);
-          renderOwners();
-          location.hash = `#/owner/${id}`;
-        },
-      });
-    }
-    const dp = e.target.closest('[data-demo-pay]');
-    if (dp) {
-      await store.markPaidDemo(dp.dataset.demoPay);
-      renderOwners();
-      return (location.hash = `#/owner/${dp.dataset.demoPay}`);
+    const tu = e.target.closest('[data-topup]');
+    if (tu) {
+      const view = tu.closest('#pageView');
+      if (await topUp(+tu.dataset.topup)) view?._afterTopup?.();
+      return;
     }
     const pay = e.target.closest('[data-pay]');
     if (pay) {
       const view = pay.closest('#pageView');
-      const l = view?._mine?.find((x) => x.id === pay.dataset.pay);
-      if (l) ($('#payHost', view).innerHTML = payHTML(l)), $('#payHost', view).scrollIntoView({ behavior: 'smooth' });
+      pay.disabled = true;
+      try {
+        await wallet.pay(pay.dataset.pay);
+        ctx.toast(t('bal.published'));
+        renderOwners();
+        view?._paint?.();
+      } catch (err) {
+        pay.disabled = false;
+        ctx.toast(walletErr(err));
+        if (err?.code === 'wallet/low-balance') $('#balCard', view)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
     const del = e.target.closest('[data-del]');
@@ -1049,6 +1172,8 @@ export async function initAccount(c) {
       }
     }
   });
+  // the currency switch in the header: plans, prices and the balance follow it
+  addEventListener('oltin:currency', () => paintMoney());
   if (LIVE) {
     const { A, auth } = await FB();
     A.onAuthStateChanged(auth, (u) => setUser(fromFirebase(u)));
