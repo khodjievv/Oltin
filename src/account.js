@@ -28,6 +28,9 @@ let user = null; // { uid, name, email, phone, provider }
 const watchers = new Set();
 // signed in with a confirmed email (Google and other providers confirm it themselves)
 const verified = () => !!user?.verified;
+// typing "admin" as the email signs in to this account; its password lives only in Firebase, never in this code
+const ADMIN_EMAIL = 'admin@oltin-877da.firebaseapp.com';
+const isAdminUser = () => user?.email === ADMIN_EMAIL;
 
 // ---------------------------------------------------------------- Firebase (loaded only when needed)
 let fbP = null;
@@ -255,7 +258,7 @@ let adminP = null;
 /** an admin is an account whose uid has a document in the "admins" collection (added by hand in the Firebase console) */
 export function isAdmin() {
   if (!user) return Promise.resolve(false);
-  if (!LIVE) return Promise.resolve(true);
+  if (!LIVE || isAdminUser()) return Promise.resolve(true);
   return (adminP ||= FB()
     .then(({ F, db }) => F.getDoc(F.doc(db, 'admins', user.uid)))
     .then((d) => d.exists())
@@ -360,7 +363,7 @@ function step(name, extra = {}) {
       <div class="auth-tabs"><button type="button" data-mode="in" class="${up ? '' : 'on'}">${t('acc.inTab')}</button><button type="button" data-mode="up" class="${up ? 'on' : ''}">${t('acc.upTab')}</button></div>
       <form class="auth-form" data-form="email" data-mode="${up ? 'up' : 'in'}">
         ${up ? `<label>${t('acc.nameL')}<input name="name" autocomplete="name" maxlength="60"></label>` : ''}
-        <label>${t('acc.emailL')}<input name="email" type="email" autocomplete="email" required value="${esc(extra.email || '')}"></label>
+        <label>${t('acc.emailL')}<input name="email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="username" required value="${esc(extra.email || '')}"></label>
         <label>${t('acc.passL')}<input name="pass" type="password" minlength="6" autocomplete="${up ? 'new-password' : 'current-password'}" required></label>
         ${up ? `<p class="auth-hint">${t('acc.passHint')}</p>` : ''}
         ${err}<button class="btn btn-green" type="submit">${t(up ? 'acc.create' : 'acc.signIn')}</button>
@@ -490,12 +493,14 @@ async function onDialogSubmit(e) {
   e.preventDefault();
   const f = e.target;
   if (f.dataset.form === 'email') {
-    const email = f.email.value.trim(), pass = f.pass.value;
+    let email = f.email.value.trim(), pass = f.pass.value;
+    if (f.dataset.mode === 'in' && email.toLowerCase() === 'admin') email = ADMIN_EMAIL;
     if (!/^\S+@\S+\.\S+$/.test(email)) return showErr(t('err.email'));
     if (pass.length < 6) return showErr(t('err.weak'));
     busy(true);
     try {
       await emailAuth(f.dataset.mode, email, pass, f.elements.name?.value?.trim());
+      if (isAdminUser()) return closeAuth(), (location.hash = '#/admin');
       step(verified() ? 'done' : 'check');
     } catch (err) {
       busy(false);
@@ -543,7 +548,9 @@ function paintButton() {
   const b = $('#acctBtn');
   if (!b) return;
   const initials = (user?.name || '').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-  b.innerHTML = verified()
+  b.innerHTML = isAdminUser()
+    ? `<span class="acct-ava">A</span><span class="acct-t">Admin</span>`
+    : verified()
     ? `<span class="acct-ava">${esc(initials || '✓')}</span><span class="acct-t">${t('acc.account')}</span>`
     : `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="5.5" r="3"/><path d="M2.5 14.5c.8-2.8 3-4.2 5.5-4.2s4.7 1.4 5.5 4.2"/></svg><span class="acct-t">${t('acc.signIn')}</span>`;
 }
@@ -881,7 +888,7 @@ export const ACCOUNT_PAGES = {
 export async function initAccount(c) {
   ctx = c;
   paintButton();
-  $('#acctBtn')?.addEventListener('click', () => (verified() ? (location.hash = '#/account') : openAuth(() => (location.hash = '#/account'))));
+  $('#acctBtn')?.addEventListener('click', () => (isAdminUser() ? (location.hash = '#/admin') : verified() ? (location.hash = '#/account') : openAuth(() => (location.hash = '#/account'))));
   document.addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-auth]')) return openAuth(() => dispatchEvent(new HashChangeEvent('hashchange')));
     if (e.target.closest('[data-sign-out]')) return signOut();
