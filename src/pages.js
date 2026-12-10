@@ -8,6 +8,7 @@ import { PROPERTIES, photoUrl, CONTACT, FLY_VIDEOS } from './data.js';
 import { PhotoScene, SCENES, sceneFor, PHASES } from './scene.js';
 import { t, tl, tDistrict, homes, fromPrice, applyStatic } from './i18n.js';
 import { floorPlanHTML, bindFloorPlan, slotPicker, sendRequest, shareImage } from './extras.js';
+import { openBrochure } from './brochure.js';
 import { ACCOUNT_PAGES } from './account.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -240,6 +241,7 @@ const PAGES = {
           <div class="hero-cta">
             <a class="btn btn-green no-drag" href="#book" data-jump="book">${t('cta.book')} <span class="arr">→</span></a>
             <button class="btn btn-glass no-drag" type="button" data-open3d="${p.id}"><span class="play"></span>${t('row.3d')}</button>
+            <button class="btn btn-glass no-drag" type="button" data-brochure>${t('bro.btn')} <span class="arr">↓</span></button>
           </div>
         </div>
         <div class="hero-card no-drag home-card">
@@ -288,6 +290,7 @@ const PAGES = {
       ctx.renderInfo(p, $('#pageInfo', view), { page: true });
       bindFloorPlan($('#fpHost', view));
       slotPicker($('#slots', view), p.id);
+      $('[data-brochure]', view).addEventListener('click', () => openBrochure(p));
       $('[data-jump]', view).addEventListener('click', (e) => (e.preventDefault(), $('#book', view).scrollIntoView({ behavior: 'smooth' })));
       view.querySelectorAll('[data-share]').forEach((sb) => sb.addEventListener('click', async (e) => {
         const b = e.currentTarget;

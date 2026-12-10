@@ -313,6 +313,7 @@ function payHTML(l) {
     <div class="pay-btns">
       ${links.map(([k, href]) => `<a class="btn pay-${k}" href="${esc(href)}" rel="noopener">${t('pay.' + k)}</a>`).join('')}
       ${!links.length ? `<p class="pay-note">${t('pay.notSet')}</p>` : ''}
+      <button class="btn btn-green" type="button" data-liquid-pay="${esc(l.id)}" data-plan="${esc(l.plan)}">${t('pay.card')}</button>
       ${!LIVE ? `<button class="btn btn-ghost" data-demo-pay="${esc(l.id)}">${t('pay.demo')}</button>` : ''}
     </div>
     <p class="fine">${t('pay.after')}</p>
@@ -892,6 +893,26 @@ export async function initAccount(c) {
   document.addEventListener('click', async (e) => {
     if (e.target.closest('[data-open-auth]')) return openAuth(() => dispatchEvent(new HashChangeEvent('hashchange')));
     if (e.target.closest('[data-sign-out]')) return signOut();
+    const lp = e.target.closest('[data-liquid-pay]');
+    if (lp) {
+      // the liquid-glass card checkout: a demo, it never sends card details anywhere
+      const id = lp.dataset.liquidPay, plan = lp.dataset.plan;
+      const keys = ['payTo', 'number', 'name', 'expiry', 'cvc', 'pay', 'processing', 'paid', 'note', 'walletNote', 'errNumber', 'errName', 'errExp', 'errCvc', 'declined', 'card', 'total', 'chooseCard', 'holder', 'expires', 'namePh', 'fine', 'done'];
+      const { openCheckout } = await import('./ui/checkout-modal.js');
+      return openCheckout({
+        amount: ACCOUNT.plans[plan].price,
+        merchant: `Oltin · ${planName(plan)}`,
+        locale: { en: 'en-US', ru: 'ru-RU', uz: 'uz-Latn-UZ' }[getLang()] || 'en-US',
+        text: Object.fromEntries(keys.map((k) => [k, t('lc.' + k)])),
+        closeLabel: t('pay.close'),
+        onPaid: async () => {
+          if (LIVE) return ctx.toast(t('pay.cardLive')); // only the payment server can make a listing live
+          await store.markPaidDemo(id);
+          renderOwners();
+          location.hash = `#/owner/${id}`;
+        },
+      });
+    }
     const dp = e.target.closest('[data-demo-pay]');
     if (dp) {
       await store.markPaidDemo(dp.dataset.demoPay);

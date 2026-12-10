@@ -397,6 +397,8 @@ const STR = {
 
 // English defaults for strings that only exist in JavaScript
 const EN = {
+  'ftr.demo': 'Showcase project · homes are not for sale',
+  'ftr.made': 'Designed & built by',
   'hero.cardLoc': 'Chimgan, Tashkent Region',
   'hero.viewHome': 'View home →',
   'phase.Afternoon': 'Afternoon',

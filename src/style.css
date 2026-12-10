@@ -1218,3 +1218,66 @@ body:has(.adm) .nav, body:has(.adm) .prefs, body:has(.adm) .saved, body:has(.adm
   body.in-build .helpdesk { opacity: 0; pointer-events: none; }
   .ftr { padding-bottom: 96px; }
 }
+
+/* ---------- printable brochure (one home, two A4 pages) ---------- */
+.brochure { display: none; }
+.bro-page { width: 210mm; height: 297mm; padding: 14mm 14mm 12mm; display: flex; flex-direction: column; gap: 7mm; background: #f7f3ec; color: #22281f; font: 400 10.5pt/1.5 var(--sans); overflow: hidden; break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bro-page:last-child { break-after: auto; page-break-after: auto; }
+.bro-top { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 4mm; border-bottom: 1px solid rgba(34, 40, 31, 0.2); font-size: 8.5pt; letter-spacing: 0.14em; text-transform: uppercase; color: #6f6a5c; }
+.bro-logo { font: italic 22pt/1 var(--serif); letter-spacing: 0; text-transform: none; color: var(--green); }
+.bro-hero { flex: 0 0 112mm; border-radius: 3mm; background: #ddd center/cover; }
+.bro-title { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; }
+.bro-title h1 { font: 400 30pt/1 var(--sans); text-transform: uppercase; letter-spacing: -0.01em; color: var(--green); }
+.bro-loc { margin-bottom: 2mm; font-size: 9pt; letter-spacing: 0.12em; text-transform: uppercase; color: #b8643f; }
+.bro-price { text-align: right; white-space: nowrap; }
+.bro-price b { display: block; font: italic 26pt/1 var(--serif); color: var(--green); }
+.bro-price span { font-size: 9pt; color: #6f6a5c; }
+.bro-specs { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid rgba(34, 40, 31, 0.2); }
+.bro-specs div { padding: 4mm 0; text-align: center; }
+.bro-specs div + div { border-left: 1px solid rgba(34, 40, 31, 0.2); }
+.bro-specs b { display: block; font: italic 20pt/1.1 var(--serif); color: var(--green); }
+.bro-specs span { font-size: 8pt; letter-spacing: 0.12em; text-transform: uppercase; color: #6f6a5c; }
+.bro-row { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; min-height: 0; }
+.bro-ph { border-radius: 3mm; background: #ddd center/cover; }
+.bro-page h2 { font: italic 20pt/1 var(--serif); color: var(--green); text-transform: none; letter-spacing: 0; }
+.bro-desc { font-size: 11pt; line-height: 1.6; max-width: 165mm; }
+.bro-plan { flex: 1; min-height: 0; }
+.bro-plan .fp-tabs, .bro-plan .fp-info { display: none; }
+.bro-plan .fp-svg { display: block; max-height: 110mm; }
+.bro-plan .fp-svg[hidden] { display: none; }
+.bro-plan .fine { font-size: 7.5pt; color: #6f6a5c; }
+.bro-foot { display: flex; gap: 10mm; align-items: center; padding: 6mm; border-radius: 3mm; background: var(--green); color: #f1ead9; }
+.bro-qr { flex: 0 0 34mm; text-align: center; }
+.bro-qr svg { display: block; width: 34mm; height: 34mm; padding: 2mm; background: #fff; border-radius: 1.5mm; }
+.bro-qr svg path, .bro-qr svg rect[fill="black"] { fill: #1d3b2f; }
+.bro-qr p { margin-top: 2mm; font-size: 7.5pt; line-height: 1.3; }
+.bro-contact h3 { font: italic 18pt/1.1 var(--serif); color: #e2c48a; margin-bottom: 2mm; }
+.bro-contact p { font-size: 10.5pt; }
+.bro-url { color: #d4e88a; }
+.bro-note { margin-top: 2mm; font-size: 8pt !important; opacity: 0.7; }
+/* an on-screen look at the sheet (used for checking) */
+.brochure.preview { display: block; position: fixed; inset: 0; z-index: 999; overflow: auto; background: #555; padding: 20px; }
+.brochure.preview .bro-page { margin: 0 auto 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+@media print {
+  @page { size: A4; margin: 0; }
+  html { zoom: 1 !important; }
+  html, body { background: #f7f3ec !important; }
+  body > *:not(.brochure) { display: none !important; }
+  .brochure { display: block !important; position: static !important; padding: 0 !important; background: none !important; }
+  .brochure .bro-page { margin: 0 !important; box-shadow: none !important; }
+}
+@media (max-width: 760px) {
+  .hero-cta:has([data-brochure]) { flex-wrap: wrap; }
+}
+
+/* ---------- liquid-glass card checkout pop-up (demo) ---------- */
+.lc-modal { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; }
+.lc-modal-bg { position: absolute; inset: 0; background: radial-gradient(circle at 30% 20%, rgba(226, 196, 138, 0.35), transparent 55%), rgba(29, 59, 47, 0.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: lcFade 0.3s ease; }
+.lc-modal-box { position: relative; width: min(860px, 100%); max-height: calc(100vh / var(--z) - 32px); overflow: auto; padding: 44px 24px 28px; border-radius: 28px; background: linear-gradient(160deg, #f7f1e6, #e8dcc6); box-shadow: 0 40px 100px rgba(10, 20, 15, 0.45); animation: lcIn 0.45s cubic-bezier(0.2, 1.2, 0.4, 1); }
+.lc-modal-x { position: absolute; top: 12px; right: 14px; width: 36px; height: 36px; border-radius: 50%; font-size: 22px; line-height: 1; color: var(--green); background: rgba(255, 255, 255, 0.6); }
+.lc-modal-x:hover { background: #fff; }
+body.lc-open { overflow: hidden; }
+body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
+@keyframes lcFade { from { opacity: 0; } }
+@keyframes lcIn { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .lc-modal-bg, .lc-modal-box { animation: none; } }
