@@ -285,6 +285,11 @@ export const PRICE_RANGES = [
 
 // Real photography (Unsplash licence). Listings are fictional; photos are illustrative.
 // local pictures (owner's own) are served as they are
+/** homes with an AI fly-in video: id → folder in public/fly/ (intro-hd.mp4, intro-sd.mp4, intro-first.jpg) */
+export const FLY_VIDEOS = {
+  'chorvoq-cascade-house': 'cascade-house',
+};
+
 export const photoUrl = (id, w = 1600) => (id.startsWith('/') ? id : `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`);
 const PHOTOS = {
   'chorvoq-cascade-house': ['/img/cascade-house.jpg', '/img/water-pavilion.jpg', '1613490493576-7fde63acd811'],

@@ -4,7 +4,7 @@
 //   #/home/<id>     one home: the same live, movable day-to-night view as the intro, then details
 //   #/lifestyle     cars, chauffeur and services
 //   #/compare       saved homes side by side
-import { PROPERTIES, photoUrl, CONTACT } from './data.js';
+import { PROPERTIES, photoUrl, CONTACT, FLY_VIDEOS } from './data.js';
 import { PhotoScene, SCENES, sceneFor, PHASES } from './scene.js';
 import { t, tl, tDistrict, homes, fromPrice, applyStatic } from './i18n.js';
 import { floorPlanHTML, bindFloorPlan, slotPicker, sendRequest, shareImage } from './extras.js';
@@ -118,6 +118,36 @@ function sceneHero(cfg, inner, foot = '') {
     <div class="hero-foot">${foot}${timebarHTML('pageTime')}</div>
     <div class="drag-hint" id="pageHint"><span class="hand"></span>${t('hero.drag')}</div>
   </section>`;
+}
+// a home's own fly-in video over its page hero: scrolling down the page moves the camera in
+function pageVideo(host, dir) {
+  const v = document.createElement('video');
+  v.className = 'hero-vid';
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.setAttribute('playsinline', '');
+  v.setAttribute('aria-hidden', 'true');
+  v.poster = `/fly/${dir}/intro-first.jpg`;
+  const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
+  v.src = `/fly/${dir}/intro-${phone ? 'sd' : 'hd'}.mp4`;
+  host.querySelector('.hero-scrim').before(v);
+  host.classList.add('has-vid');
+  let cur = 0;
+  const tick = () => {
+    if (!host.isConnected) return; // the page was left
+    requestAnimationFrame(tick);
+    const span = host.offsetHeight * 0.85;
+    if (scrollY > span * 1.5) return;
+    const p = Math.min(1, Math.max(0, scrollY / span));
+    cur += (p - cur) * 0.12;
+    if (Math.abs(p - cur) < 0.0005) cur = p;
+    if (v.duration && !v.seeking) {
+      const t = cur * (v.duration - 0.05);
+      if (Math.abs(v.currentTime - t) > 1 / 60) v.currentTime = t;
+    }
+  };
+  tick();
 }
 function startScene(view, cfg) {
   const host = $('#sceneHost', view);
@@ -254,6 +284,7 @@ const PAGES = {
     bind: (view, id) => {
       const p = byId[id];
       startScene(view, sceneFor(p));
+      if (FLY_VIDEOS[p.id]) pageVideo($('#sceneHost', view), FLY_VIDEOS[p.id]);
       ctx.renderInfo(p, $('#pageInfo', view), { page: true });
       bindFloorPlan($('#fpHost', view));
       slotPicker($('#slots', view), p.id);
