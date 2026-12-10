@@ -10,7 +10,8 @@ import { t, tl, tDistrict, tArea, homes, fromPrice, applyStatic, setLang, onLang
 // the 3D engine (three.js + scanned assets) is only downloaded when someone opens a 3D tour
 let engine;
 const loadEngine = () =>
-  (engine ??= Promise.all([import('./engine/stage.js'), import('./engine/signature.js'), import('./models.js'), import('./engine/decor.js'), import('./engine/interior.js')]).then(([a, b, c, d, e]) => ({
+  (engine ??= Promise.all([import('./engine/stage.js'), import('./engine/signature.js'), import('./models.js'), import('./engine/decor.js'), import('./engine/interior.js'), import('./engine/walk.js')]).then(([a, b, c, d, e, w]) => ({
+    Walk: w.Walk,
     decorate: d.decorate,
     buildInside: e.buildInside,
     Stage: a.Stage,
@@ -416,7 +417,7 @@ function renderInfo(p, root = document.querySelector('#modalInfo'), opt = {}) {
 
 function model3D(E, p, mode) {
   // "inside": the home's rooms at their real sizes, as a cut-away doll's house
-  if (mode === 'inside') return E.buildInside(p);
+  if (mode === 'inside') return E.decorate(E.buildInside(p), p.model.kind, p.id);
   // every home has its own model: villas are composed to match their photograph,
   // plus lawn, flowers, cars, garage, fountain, garden lamps and clouds around it
   return E.decorate(E.hasSignature(p.id) ? E.buildSignature(p.id) : E.buildModel(p), p.model.kind, p.id);
@@ -448,6 +449,8 @@ function setTab(t) {
     if (mStage.modelFor !== key) {
       $('#mLoading').classList.remove('done');
       mStage.modelFor = key;
+      mStage.walk?.dispose();
+      mStage.walk = null;
       mStage.setModel(model3D(mStage.E, current, t));
       mStage.ready.then(() => setTimeout(() => $('#mLoading').classList.add('done'), 300));
     }
@@ -456,30 +459,59 @@ function setTab(t) {
   } else mStage?.renderer.setAnimationLoop(null);
 }
 
-// ---------- inside view: one level at a time, every room labelled with its m² ----------
+// ---------- inside view: walk through the home in first person, or see each level as a plan ----------
+let inMode = 'walk';
 function renderLevels() {
   const el = $('#vLevels');
   const F = mStage?.model?.userData.inside;
-  if (tab !== 'inside' || !F) return void (el.hidden = true);
+  if (tab !== 'inside' || !F) {
+    mStage?.walk?.stop();
+    $('#pane3d').classList.remove('is-walk');
+    return void (el.hidden = true);
+  }
   el.hidden = false;
   const total = F.levels.reduce((a, l) => a + l.m2, 0);
   const btns = F.levels.map((l, i) => `<button type="button" data-lv="${i}">${t('fp.level', { n: i + 1 })}<small>${l.m2.toLocaleString('en-US')} m²</small></button>`).join('');
-  el.innerHTML = `<div class="lv-btns">${btns}</div><p class="lv-total">${t('in.total', { m: total.toLocaleString('en-US') })}<span>${t('in.hint')}</span></p>`;
-  showLevel(0);
+  const modes = `<div class="lv-mode" role="group"><button type="button" data-mode="walk">${t('in.walk')}</button><button type="button" data-mode="plan">${t('in.plan')}</button></div>`;
+  el.innerHTML = `${modes}<div class="lv-btns">${btns}</div><p class="lv-total">${t('in.total', { m: total.toLocaleString('en-US') })}<span>${t(inMode === 'walk' ? 'in.walkHint' : 'in.hint')}</span></p>`;
+  if (!mStage.walk || mStage.walk.model !== mStage.model)
+    mStage.walk = new mStage.E.Walk(mStage, { id: current.id, hint: t('in.walkHint'), garden: t(F.tower ? 'room.terrace' : 'in.garden'), onLevel: markLevel });
+  setInMode(inMode);
+}
+function markLevel(i) {
+  $$('#vLevels [data-lv]').forEach((b) => b.classList.toggle('on', +b.dataset.lv === i));
+}
+function setInMode(m) {
+  inMode = m;
+  $$('#vLevels [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  const hint = $('#vLevels .lv-total span');
+  if (hint) hint.textContent = t(m === 'walk' ? 'in.walkHint' : 'in.hint');
+  $('#pane3d').classList.toggle('is-walk', m === 'walk');
+  if (m === 'walk') {
+    mStage.walk.start();
+    markLevel(0);
+  } else {
+    mStage.walk.stop();
+    showLevel(0);
+  }
 }
 function showLevel(i) {
+  if (inMode === 'walk') return mStage.walk.goLevel(i);
   const F = mStage.model.userData.inside;
   F.levels.forEach((l, k) => {
     l.group.visible = k <= i;
     l.labels.forEach((s) => (s.visible = k === i));
   });
-  $$('#vLevels [data-lv]').forEach((b) => b.classList.toggle('on', +b.dataset.lv === i));
+  markLevel(i);
   const f = mStage.model.userData.focus;
-  f.center.y = F.levels[i].y + 1;
+  f.center.y = F.Y0 + F.levels[i].y + 1;
+  f.radius = F.planR;
   mStage.focus = f;
   mStage.frame();
 }
 $('#vLevels').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-mode]');
+  if (m) return setInMode(m.dataset.mode);
   const b = e.target.closest('[data-lv]');
   if (b) showLevel(+b.dataset.lv);
 });

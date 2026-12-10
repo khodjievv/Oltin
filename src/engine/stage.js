@@ -90,6 +90,8 @@ export class Stage {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.shadowMap.enabled = this.opts.shadows;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.autoUpdate = false; // redrawn only when the sun or the model changes
+    r.shadowMap.needsUpdate = true;
 
     const s = (this.scene = new THREE.Scene());
     s.fog = new THREE.Fog('#cfc9bd', 80, 600);
@@ -162,6 +164,8 @@ export class Stage {
     this.ready = new Promise((r) => (this._firstSky = r));
     this.allSkies = this._loadSkies();
 
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (this.lastInput = performance.now()), { passive: true });
+    window.addEventListener('keydown', () => (this.lastInput = performance.now()));
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas.parentElement);
     this.io = new IntersectionObserver(([e]) => {
@@ -277,9 +281,10 @@ export class Stage {
     this.sunDir = dir;
     this.sun.color.set(P0.sunColor).lerp(new THREE.Color(P1.sunColor), f);
     this.sun.intensity = lerp(P0.sun, P1.sun) * smooth(-0.02, 0.08, dir.y);
-    this.renderer.toneMappingExposure = lerp(P0.exp, P1.exp);
+    const inn = this.walk?.on ? 0.74 + 0.4 * Math.min(1, Math.max(0, (this.tod - 1.2) / 1.6)) : 1;
+    this.renderer.toneMappingExposure = lerp(P0.exp, P1.exp) * inn;
     this.scene.environmentIntensity = 0.5;
-    this.bloom.strength = lerp(P0.bloom, P1.bloom);
+    this.bloom.strength = lerp(P0.bloom, P1.bloom) * (inn < 1 ? 0.35 : 1);
     this._placeSun();
 
     if (Math.abs(this._envTod - t) > 0.035) {
@@ -293,6 +298,7 @@ export class Stage {
   }
 
   _placeSun() {
+    this.renderer.shadowMap.needsUpdate = true;
     const f = this.focus || { center: new THREE.Vector3(), radius: 30 };
     const R = f.radius;
     this.sun.target.position.copy(f.center);
@@ -399,11 +405,15 @@ export class Stage {
             im.userData.shared = true;
             im.computeBoundingSphere();
             model.add(im);
+            this.renderer.shadowMap.needsUpdate = true;
           }
         })
         .catch((e) => console.warn(e));
     }
+    model.visible = false;
     this.scene.add(model);
+    const show = () => this.model === model && ((model.visible = true), (this.renderer.shadowMap.needsUpdate = true));
+    (this.renderer.compileAsync ? this.renderer.compileAsync(model, this.camera, this.scene) : Promise.resolve()).then(show, show);
     this.groundMesh.visible = model.userData.ground !== false;
     this.focus = model.userData.focus;
     this.frame();
@@ -443,6 +453,7 @@ export class Stage {
   }
 
   reset() {
+    if (this.walk?.on) return this.walk.restart();
     if (!this.home) return;
     this.camera.position.copy(this.home.pos);
     if (this.controls) {
@@ -551,8 +562,15 @@ export class Stage {
     }
   }
   tick() {
-    const raw = this.clock.getDelta();
-    this._adapt(raw);
+    let raw = this.clock.getDelta();
+    const idle = this.opts.mode === 'orbit' && performance.now() - (this.lastInput || 0) > 1500;
+    if (idle) {
+      this._acc = (this._acc || 0) + raw;
+      if (this._acc < 1 / 30) return;
+      raw = this._acc;
+    }
+    this._acc = 0;
+    if (!idle) this._adapt(raw);
     const dt = Math.min(raw, 0.1);
     this.time += dt;
     const prev = this.tod;
@@ -560,7 +578,8 @@ export class Stage {
     if (prev !== this.tod || this._envTod < 0) this.applyTOD();
     this._updateFixtures(dt);
     this.model?.userData.update?.(dt, this.time);
-    this.controls?.update(dt);
+    if (this.walk?.on) this.walk.update(dt);
+    else this.controls?.update(dt);
     this._updateLook(dt);
     this.sky.position.copy(this.camera.position);
     this.composer.render();

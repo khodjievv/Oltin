@@ -36,6 +36,11 @@ export function FM() {
     bulb: std('#fff4dc', 0.3, 0, { emissive: '#ffcf8a', emissiveIntensity: 0 }),
     shade: std('#f3ead9', 0.9, 0, { emissive: '#ffd9a0', emissiveIntensity: 0 }),
     lampMetal: std('#1f1c19', 0.45, 0.65),
+    cabinet: std('#f7f5f0', 0.5),
+    glassCab: new THREE.MeshPhysicalMaterial({ color: '#fff6e6', roughness: 0.05, transparent: true, opacity: 0.35, emissive: '#ffe1b0', emissiveIntensity: 0 }),
+    fire: std('#ff9a3c', 0.8, 0, { emissive: '#ff7a1a', emissiveIntensity: 0.9 }),
+    soot: std('#151312', 0.9),
+    globe: std('#fbf8f2', 0.6, 0, { emissive: '#ffe6bf', emissiveIntensity: 0, transparent: true, opacity: 0.95 }),
     lantern: std('#f6ecd6', 0.25, 0, { emissive: '#ffc46e', emissiveIntensity: 0, transparent: true, opacity: 0.92 }),
   };
   return _M;
@@ -162,19 +167,77 @@ export function dining(n = 6) {
   cy(g, 0.09, 0.07, 0.28, M.darkStone, 0, 0.78, 0, 12); // vase
   return g;
 }
-export function kitchen(w = 4.2) {
+export function kitchen(w = 4.2, fx = null) {
   const M = FM();
   const g = new THREE.Group();
-  bx(g, w, 0.88, 0.65, M.wall, 0, 0, -0.33 - 0.6); // base run against the wall
-  bx(g, w, 0.04, 0.67, M.marble, 0, 0.88, -0.33 - 0.6);
-  bx(g, w, 0.7, 0.38, M.walnut, 0, 1.55, -0.19 - 0.8); // upper cabinets
-  bx(g, 0.9, 0.04, 0.5, M.chrome, -w / 4, 0.92, -0.9); // hob
-  bx(g, Math.min(2.6, w * 0.6), 0.9, 1.0, M.walnut, 0, 0, 0.75); // island
-  bx(g, Math.min(2.8, w * 0.65), 0.05, 1.1, M.marble, 0, 0.9, 0.75);
-  for (let i = -1; i <= 1; i++) {
-    cy(g, 0.2, 0.2, 0.05, M.leather, i * 0.65, 0.7, 1.55, 14);
-    cy(g, 0.025, 0.025, 0.7, M.brass, i * 0.65, 0, 1.55, 6);
+  // white base run with a marble top and marble splashback
+  bx(g, w, 0.88, 0.65, M.cabinet, 0, 0, -0.93);
+  bx(g, w, 0.04, 0.67, M.marble, 0, 0.88, -0.93);
+  bx(g, w, 0.6, 0.03, M.marble, 0, 0.92, -1.24);
+  for (let i = 0; i < Math.round(w / 0.6); i++) bx(g, 0.12, 0.02, 0.02, M.chrome, -w / 2 + 0.3 + i * 0.6, 0.72, -0.6); // handles
+  // glass-front upper cabinets, lit inside at night
+  const n = Math.max(2, Math.round(w / 0.9)), cw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = -w / 2 + cw * (i + 0.5);
+    bx(g, cw - 0.02, 0.95, 0.36, M.cabinet, x, 1.55, -1.08);
+    bx(g, cw - 0.16, 0.8, 0.02, M.glassCab, x, 1.62, -0.89);
+    bx(g, cw - 0.2, 0.015, 0.3, M.glassCab, x, 2.0, -1.06); // glass shelf
   }
+  // tall stainless fridge at the end of the run
+  bx(g, 0.95, 2.1, 0.7, M.chrome, w / 2 + 0.5, 0, -0.95);
+  bx(g, 0.02, 1.6, 0.03, M.black, w / 2 + 0.5, 0.3, -0.59);
+  bx(g, 0.75, 0.04, 0.5, M.black, -w / 4, 0.92, -0.95); // hob
+  // walnut island with a thick marble top, tap and stools
+  const iw = Math.min(2.8, w * 0.65);
+  bx(g, iw - 0.2, 0.88, 1.0, M.walnut, 0, 0, 0.75);
+  bx(g, iw, 0.07, 1.15, M.marble, 0, 0.88, 0.75);
+  cy(g, 0.02, 0.02, 0.32, M.chrome, 0.1, 0.95, 0.5, 8);
+  bx(g, 0.03, 0.03, 0.2, M.chrome, 0.1, 1.25, 0.58);
+  for (let i = -1; i <= 1; i++) {
+    const x = i * (iw / 3.2);
+    bx(g, 0.42, 0.06, 0.42, M.leather, x, 0.72, 1.6);
+    bx(g, 0.42, 0.45, 0.05, M.leather, x, 0.78, 1.8);
+    for (const [a, b] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) bx(g, 0.03, 0.72, 0.03, M.black, x + a, 0, 1.6 + b);
+  }
+  // two globe pendants over the island
+  for (const s of [-1, 1]) {
+    const x = s * iw * 0.27;
+    const globe = mesh(new THREE.IcosahedronGeometry(0.33, 2), M.globe, x, 2.25, 0.75);
+    globe.castShadow = false;
+    g.add(globe);
+    cy(g, 0.006, 0.006, 0.6, M.chrome, x, 2.55, 0.75, 4);
+  }
+  if (fx) fx.push(fixture({ mats: [[M.globe, 1.6], [M.glassCab, 0.6]] }));
+  return g;
+}
+export function fireplace() {
+  // a carved white marble surround with a glowing firebox, candlesticks and a round brass mirror
+  const M = FM();
+  const g = new THREE.Group();
+  bx(g, 1.9, 0.08, 0.6, M.marble, 0, 0, 0); // hearth
+  for (const s of [-1, 1]) {
+    bx(g, 0.34, 1.12, 0.32, M.marble, s * 0.68, 0.08, 0);
+    bx(g, 0.26, 0.08, 0.36, M.marble, s * 0.68, 0.9, 0); // capital
+  }
+  bx(g, 1.72, 0.26, 0.34, M.marble, 0, 0.94, 0); // frieze
+  bx(g, 1.95, 0.07, 0.44, M.marble, 0, 1.2, 0); // mantel shelf
+  bx(g, 1.02, 0.78, 0.22, M.soot, 0, 0.1, -0.06);
+  const fire = bx(g, 0.7, 0.2, 0.08, M.fire, 0, 0.14, 0.02);
+  fire.castShadow = false;
+  for (const x of [-0.28, 0, 0.28]) bx(g, 0.1, 0.06, 0.12, M.walnut, x, 0.12, 0.02);
+  for (const s of [-1, 1]) {
+    cy(g, 0.05, 0.06, 0.3 + (s > 0 ? 0.08 : 0), M.black, s * 0.72, 1.27, 0, 10);
+    cy(g, 0.035, 0.035, 0.12, M.linen, s * 0.72, 1.6 + (s > 0 ? 0.08 : 0), 0, 10);
+  }
+  const ring = mesh(new THREE.TorusGeometry(0.46, 0.05, 10, 40), M.brass, 0, 2.05, -0.12);
+  g.add(ring);
+  const glass = mesh(new THREE.CircleGeometry(0.44, 40), M.chrome, 0, 2.05, -0.14);
+  glass.castShadow = false;
+  g.add(glass);
+  const light = new THREE.PointLight('#ff8a3a', 3, 5, 2);
+  light.position.set(0, 0.5, 0.6);
+  g.add(light);
+  g.userData.fireLight = light;
   return g;
 }
 export function living() {
@@ -297,9 +360,11 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
         add(living(), 4.6, 4.4);
         if (chandeliers) g.add(chandelier(0, h, 0, big > 40 ? 1.25 : 1, fx, lights));
       }
+      // the fireplace on the end wall, facing into the room
+      g.add(rot ? place(fireplace(), 0, 0, -d / 2 + 0.25, 0) : place(fireplace(), -w / 2 + 0.25, 0, 0, Math.PI / 2));
       break;
     case 'kitchen':
-      add(kitchen(Math.min(5, Math.max(w, d) * 0.55)), 5, 3.2);
+      add(kitchen(Math.min(5, Math.max(w, d) * 0.55), fx), 5, 3.2);
       if (big > 24) {
         const dn = dining(big > 40 ? 8 : 6);
         dn.position.set(rot ? 0 : w * 0.25, 0, rot ? d * 0.25 : 0);
@@ -339,6 +404,9 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
       add(cinema(), 3.4, 4.4);
       break;
   }
+  const fires = [];
+  g.traverse((o) => o.userData.fireLight && fires.push(o.userData.fireLight));
+  if (fires.length && fx) fx.push(fixture({ lights: fires }));
   g.position.set(x, y, z);
   return g;
 }

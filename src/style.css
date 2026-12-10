@@ -815,3 +815,30 @@ body.plain .choose-page .pick { padding-top: 40px; }
   .lv-btns button { padding: 5px 9px; }
   .pane-3d .timebar.small { left: 10px; right: 10px; width: auto; bottom: 10px; }
 }
+/* first-person walk-through */
+.lv-mode { display: inline-flex; width: max-content; padding: 3px; gap: 3px; background: rgba(245, 241, 235, 0.92); border-radius: 3px; }
+.lv-mode button { padding: 6px 12px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink); border-radius: 2px; }
+.lv-mode button.on { background: var(--ink); color: #fff; }
+.pane-3d.is-walk canvas { cursor: grab; }
+.walk-hud { position: absolute; z-index: 3; right: 18px; top: 50%; transform: translateY(-62%); pointer-events: none; }
+.walk-hud .wh-bar { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px; max-width: 190px; text-align: center; color: #fff; background: rgba(20, 18, 14, 0.5); backdrop-filter: blur(8px); border-radius: 24px; pointer-events: auto; }
+.walk-hud .wh-room { margin: 0 6px; white-space: normal !important; line-height: 1.2; font-family: var(--serif, Georgia, serif); font-size: 17px; font-style: italic; white-space: nowrap; }
+.walk-hud .wh-n { font-size: 11px; letter-spacing: 0.1em; opacity: 0.7; }
+.walk-hud button { width: 32px; height: 32px; border-radius: 50%; color: var(--ink); background: rgba(245, 241, 235, 0.95); font-size: 15px; }
+.walk-hud button:disabled { opacity: 0.35; cursor: default; }
+.walk-fade { position: absolute; inset: 0; z-index: 5; background: #14120e; opacity: 0; pointer-events: none; transition: opacity 0.4s ease; }
+.walk-fade.on { opacity: 1; }
+.pane-3d.is-walk .v-ctrl [data-act="rotate"] { display: none; }
+@media (max-width: 700px) {
+  .walk-hud { right: 10px; top: 46%; }
+  .walk-hud .wh-bar { max-width: 120px; }
+  .walk-hud .wh-room { font-size: 14px; }
+  .walk-hud button { width: 28px; height: 28px; }
+  .lv-mode button { padding: 5px 9px; }
+}
+@media (max-width: 700px) {
+  .pane-3d.is-walk .lv-total, .pane-3d.is-walk .v-map { display: none; }
+  .pane-3d.is-walk .walk-hud { top: auto; bottom: 138px; right: 10px; left: 10px; transform: none; }
+  .pane-3d.is-walk .walk-hud .wh-bar { flex-direction: row; max-width: none; justify-content: space-between; border-radius: 30px; }
+  .pane-3d.is-walk .lv-btns button { padding: 5px 8px; }
+}

@@ -245,6 +245,12 @@ export function decorate(model, kind, id = '') {
     for (const [x, z] of spots) blocked.push([x - 0.6, z - 0.6, x + 0.6, z + 0.6]);
   }
 
+  // solid things a walker cannot pass: garage, fountain, lamps, cars
+  u.solid = blocked.slice((u.noGrass || []).length + 1).concat(parking.map(([x, z, rot]) => {
+    const a = Math.abs(Math.sin(rot)) > 0.5, hx = a ? 2.5 : 1.1, hz = a ? 1.1 : 2.5;
+    return [x - hx, z - hz, x + hx, z + hz];
+  }));
+
   // grass and flowers
   const no = blocked;
   const [r0, r1] = u.grassRing || [r * 0.92, r * 1.75];
