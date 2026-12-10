@@ -242,70 +242,7 @@ function bindTimebar(stage, input, clockEl, phaseEl) {
   show(stage.tod);
 }
 let paintHeroCard = () => {};
-const heroHold = () => document.querySelector('.hero-hold')?.offsetHeight || 0;
-// the fly-in video over the hero: scrolling the page moves the camera toward the house and in through the doors
-function heroVideo(host) {
-  const v = document.createElement('video');
-  v.className = 'hero-vid';
-  v.muted = true;
-  v.playsInline = true;
-  v.preload = 'auto';
-  v.setAttribute('playsinline', '');
-  v.setAttribute('aria-hidden', 'true');
-  v.poster = '/fly/cascade-house/intro-first.jpg';
-  // full HD everywhere except small phones
-  const phone = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600;
-  v.src = `/fly/cascade-house/intro-${phone ? 'sd' : 'hd'}.mp4`;
-  host.querySelector('.hero-scrim').before(v);
-  host.classList.add('has-vid');
-  // the hero stays pinned while the video plays; the chooser can only slide in after it
-  host.insertAdjacentHTML('afterend', '<div class="hero-hold" aria-hidden="true"></div>');
-  // the hero holds still for a few seconds after the page opens, then scrolling is free
-  if (scrollY < 5 && !location.hash.startsWith('#/')) {
-    const until = performance.now() + 3500;
-    const ac = new AbortController();
-    const stop = (e) => {
-      if (performance.now() > until) return ac.abort();
-      if (e.type === 'keydown' && !['ArrowDown', 'PageDown', ' ', 'End', 'ArrowUp', 'PageUp', 'Home'].includes(e.key)) return;
-      if (e.type === 'keydown' && e.target.closest?.('input, textarea, select')) return;
-      e.preventDefault();
-    };
-    const o = { passive: false, signal: ac.signal };
-    ['wheel', 'touchmove', 'keydown'].forEach((t) => addEventListener(t, stop, o));
-    setTimeout(() => ac.abort(), 3600);
-  }
-  // when the fly-in reaches its end the page rests there 3 s before the chooser can slide in
-  let armed = true, holdUntil = 0, ty = 0;
-  const holding = () => performance.now() < holdUntil;
-  addEventListener('scroll', () => {
-    const span = heroHold();
-    if (!span) return;
-    if (scrollY < span * 0.6) armed = true;
-    if (armed && scrollY >= span) {
-      armed = false;
-      holdUntil = performance.now() + 3000;
-    }
-    if (holding() && scrollY > span) scrollTo(0, span);
-  }, { passive: true });
-  addEventListener('wheel', (e) => holding() && e.deltaY > 0 && e.preventDefault(), { passive: false });
-  addEventListener('touchstart', (e) => (ty = e.touches[0].clientY), { passive: true });
-  addEventListener('touchmove', (e) => holding() && e.touches[0].clientY < ty && e.preventDefault(), { passive: false });
-  addEventListener('keydown', (e) => holding() && ['ArrowDown', 'PageDown', ' ', 'End'].includes(e.key) && !e.target.closest?.('input, textarea, select') && e.preventDefault());
-  let cur = 0;
-  const tick = () => {
-    requestAnimationFrame(tick);
-    const span = heroHold();
-    if (!span || scrollY > span * 1.6) return;
-    const p = Math.min(1, Math.max(0, scrollY / span));
-    cur += (p - cur) * 0.12;
-    if (Math.abs(p - cur) < 0.0005) cur = p;
-    if (v.duration && !v.seeking) {
-      const t = cur * (v.duration - 0.05);
-      if (Math.abs(v.currentTime - t) > 1 / 60) v.currentTime = t;
-    }
-  };
-  tick();
-}
+const heroHold = () => 0; // the hero has no fly-in video any more, so nothing pins it
 function initHero() {
   const host = $('#top');
   hero = new PhotoScene(host, SCENES[HERO_LISTING], { tod: 1.4 });
@@ -317,7 +254,6 @@ function initHero() {
   });
   hero.ready.then(() => host.classList.add('live')).catch(() => host.classList.add('live'));
   runIntro(hero.ready);
-  heroVideo(host);
   const hint = $('#dragHint');
   hero.onFirstDrag = () => hint.classList.add('gone');
   setTimeout(() => hint.classList.add('gone'), 9000);
