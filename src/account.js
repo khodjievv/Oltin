@@ -103,6 +103,7 @@ function errText(e) {
   if (/invalid-phone/.test(c)) return t('err.phone');
   if (/invalid-verification-code|code-expired/.test(c)) return t('err.code');
   if (/too-many-requests|quota/.test(c)) return t('err.tooMany');
+  if (/operation-not-allowed/.test(c)) return t('err.sms');
   console.warn(e);
   return t('err.generic');
 }

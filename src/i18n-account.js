@@ -36,6 +36,7 @@ export const ACCOUNT_T = {
     'err.popup': 'The sign-in window was closed. Try again.',
     'err.generic': 'Something went wrong. Please try again.',
     'err.tooMany': 'Too many tries. Please wait a few minutes.',
+    'err.sms': 'SMS codes are not switched on for this country yet. Please try again later or sign in another way.',
 
     'sell.eyebrow': 'For owners',
     'sell.h1': 'Advertise your <em>home</em> on Oltin',
@@ -162,6 +163,7 @@ export const ACCOUNT_T = {
     'err.popup': 'Окно входа закрыто. Попробуйте снова.',
     'err.generic': 'Что-то пошло не так. Попробуйте снова.',
     'err.tooMany': 'Слишком много попыток. Подождите несколько минут.',
+    'err.sms': 'SMS-коды для этой страны пока не включены. Попробуйте позже или войдите другим способом.',
 
     'sell.eyebrow': 'Для владельцев',
     'sell.h1': 'Разместите свой <em>дом</em> на Oltin',
@@ -288,6 +290,7 @@ export const ACCOUNT_T = {
     'err.popup': 'Kirish oynasi yopildi. Qayta urinib ko‘ring.',
     'err.generic': 'Nimadir xato ketdi. Qayta urinib ko‘ring.',
     'err.tooMany': 'Juda ko‘p urinish. Bir necha daqiqa kuting.',
+    'err.sms': 'Bu mamlakat uchun SMS kodlar hali yoqilmagan. Keyinroq urinib ko‘ring yoki boshqa usulda kiring.',
 
     'sell.eyebrow': 'Egalar uchun',
     'sell.h1': '<em>Uyingizni</em> Oltin’da joylang',
