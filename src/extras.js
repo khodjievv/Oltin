@@ -141,6 +141,8 @@ export function runIntro(ready) {
 }
 
 // ---------- a house being built as you scroll ----------
+/** where each of the nine stages begins (after the first), as a share of the scroll */
+export const BUILD_STAGES = [0.1, 0.2, 0.3, 0.44, 0.56, 0.68, 0.8, 0.9];
 export function buildSVG() {
   // side elevation of a two-storey villa, 1000 × 520
   const cols = [180, 330, 480, 630, 780];
@@ -204,8 +206,11 @@ export function initBuild(section) {
     parts.panes.forEach((e) => e.classList.toggle('lit', p > 0.86 + ((+e.dataset.i * 7 + +e.dataset.f * 3) % 10) * 0.012));
     parts.lamps.forEach((e) => (e.style.opacity = seg(p, 0.9, 0.95)));
     parts.stars.forEach((e) => (e.style.opacity = night));
-    const cur = p < 0.14 ? 0 : p < 0.3 ? 1 : p < 0.46 ? 2 : p < 0.66 ? 3 : p < 0.82 ? 4 : 5;
-    steps.forEach((s, i) => s.classList.toggle('on', i === cur));
+    // the 3D story drives the steps itself once it runs
+    if (!section.classList.contains('is-3d')) {
+      const cur = BUILD_STAGES.filter((x) => p >= x).length;
+      steps.forEach((s, i) => s.classList.toggle('on', i === cur));
+    }
   };
   addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
   addEventListener('resize', draw);

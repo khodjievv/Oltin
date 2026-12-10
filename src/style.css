@@ -1175,3 +1175,37 @@ body:has(.adm) .nav, body:has(.adm) .prefs, body:has(.adm) .saved, body:has(.adm
 
 /* intro: a deep night sky, a faint warm glow over the horizon */
 .intro { background: radial-gradient(140% 70% at 50% 115%, rgba(196, 140, 92, 0.22) 0%, rgba(196, 140, 92, 0) 45%), radial-gradient(120% 100% at 40% 0%, #13202c 0%, #0a1219 55%, #05090d 100%); }
+
+/* ---------- building story: full-screen 3D film ---------- */
+.build { height: calc(560vh / var(--z)); }
+.build.is-3d { background: #0d2436; }
+.build.is-3d .build-stick { display: block; padding: 0; }
+.build.is-3d .build-art { position: absolute; inset: 0; }
+.build.is-3d .build-3d { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.build.is-3d .build-copy { position: absolute; z-index: 2; left: var(--pad); top: 50%; transform: translateY(-46%); width: min(390px, 38vw); padding: 30px 30px 24px; background: rgba(250, 247, 241, 0.92); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); border-radius: 16px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.2); }
+.build.is-3d .build-copy h2 { font-size: clamp(30px, 3.2vw, 46px); }
+.build.is-3d .build-steps { margin-top: 22px; gap: 6px; }
+.build.is-3d .build-steps li b { font-size: 17px; }
+/* day counter */
+.bh { position: absolute; z-index: 2; right: var(--pad); top: 96px; display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; padding: 14px 18px 16px; color: #fff; background: rgba(12, 18, 26, 0.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 14px; pointer-events: none; }
+.bh-l { grid-column: 1 / -1; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.7; }
+.bh-n { font: 400 44px/1 var(--serif, Georgia, serif); font-variant-numeric: tabular-nums; }
+.bh-of { font-size: 13px; opacity: 0.6; }
+.bh-bar { grid-column: 1 / -1; display: block; height: 2px; margin-top: 10px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.bh-bar i { display: block; height: 100%; background: #e2b86a; transform-origin: left; transform: scaleX(0); }
+/* labels in the exploded view */
+.bl { position: absolute; z-index: 1; display: flex; align-items: center; gap: 8px; transform: translateY(-50%); pointer-events: none; white-space: nowrap; transition: opacity 0.2s; }
+.bl i { width: 34px; height: 1px; background: #e2b86a; position: relative; }
+.bl i::before { content: ''; position: absolute; left: -4px; top: -3.5px; width: 8px; height: 8px; border-radius: 50%; background: #e2b86a; box-shadow: 0 0 10px #e2b86a; }
+.bl span { padding: 6px 11px; font-size: 13px; color: #fff; background: rgba(12, 18, 26, 0.62); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border-radius: 999px; }
+@media (max-width: 760px) {
+  .build { height: calc(480vh / var(--z)); }
+  .build.is-3d .build-copy { top: auto; bottom: 14px; left: 12px; right: 12px; width: auto; transform: none; padding: 16px 18px; }
+  .build.is-3d .build-copy h2 { font-size: 24px; }
+  .build.is-3d .build-steps { margin-top: 10px; display: block; }
+  .build.is-3d .build-steps li:not(.on) { display: none; }
+  .bh { top: 76px; right: 12px; padding: 10px 14px 12px; }
+  .bh-n { font-size: 32px; }
+  .bl span { font-size: 11px; }
+  .bl i { width: 18px; }
+}
