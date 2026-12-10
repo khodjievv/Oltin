@@ -7,7 +7,7 @@ import { roomsFor, layout } from '../extras.js';
 import { t } from '../i18n.js';
 import { boxGeo, fixture, plant } from './geo.js';
 import { pbrMat } from './assets.js';
-import { FM, furnishRoom } from './furniture.js';
+import { FM, furnishRoom, rugMat } from './furniture.js';
 
 const WET = new Set(['kitchen', 'bath', 'wc', 'spa']);
 const STONE = new Set(['hall', 'terrace']);
@@ -253,13 +253,14 @@ export function buildFloors(p, o = {}) {
   return { group, levels, W, D, h, fx, door, stair };
 }
 // ---------- each home gets its own interior style ----------
+// warm, lived-in palettes: cream walls, gold trim, rich wood, coloured drapes and patterned rugs
 const THEMES = [
-  { name: 'classic', wall: '#f4f0e8', floor: ['oak_wood_planks', '#c9a888'], fabric: '#2f4a3e', sofa: '#ece6da', wood: '#5a3e2c', cabinet: '#f7f5f0', ratio: 1.5 },
-  { name: 'gallery', wall: '#d9d6d1', floor: ['oak_wood_planks', '#7a5236'], fabric: '#9a9a98', sofa: '#c9c7c3', wood: '#3d2a1f', cabinet: '#ffffff', ratio: 1.3 },
-  { name: 'marble', wall: '#fbfbf9', floor: ['long_white_tiles', '#f2f0ec'], fabric: '#1f1f21', sofa: '#efece6', wood: '#2a2522', cabinet: '#f4f4f2', ratio: 1.8 },
-  { name: 'sage', wall: '#e1e5d8', floor: ['oak_wood_planks', '#dcc6a6'], fabric: '#6f7d5c', sofa: '#e9e2d3', wood: '#8a6a4a', cabinet: '#eef0e6', ratio: 1.4 },
-  { name: 'terracotta', wall: '#efe2d3', floor: ['oak_wood_planks', '#a77650'], fabric: '#8c3f2b', sofa: '#e6d7c3', wood: '#4a3024', cabinet: '#f3ebe0', ratio: 1.65 },
-  { name: 'stone', wall: '#e8e3db', floor: ['smooth_concrete_floor', '#cfc8bc'], fabric: '#5b524a', sofa: '#d8d0c4', wood: '#2f2a26', cabinet: '#ddd6cb', ratio: 1.25 },
+  { name: 'classic', wall: '#ecdcbc', floor: ['oak_wood_planks', '#7a4f33'], fabric: '#7a1f2b', sofa: '#efe4cf', wood: '#5a3a26', cabinet: '#f6efe2', curtain: '#7a1f2b', rug: ['#ead9b8', '#7a1f2b', '#b8893e'], trim: '#c9a45c', ratio: 1.5 },
+  { name: 'gallery', wall: '#eadcc4', floor: ['oak_wood_planks', '#5e3d28'], fabric: '#2f4f6f', sofa: '#ece2cf', wood: '#3d2a1f', cabinet: '#f8f3ea', curtain: '#a35a2f', rug: ['#e9dcc2', '#2f4f6f', '#c9a45c'], trim: '#c9a45c', ratio: 1.3 },
+  { name: 'marble', wall: '#f1e6d2', floor: ['long_white_tiles', '#efe9df'], fabric: '#1f4a3c', sofa: '#f1e8d6', wood: '#4a3222', cabinet: '#f6f1e8', curtain: '#8a5a2b', rug: ['#efe4cc', '#1f4a3c', '#c9a45c'], trim: '#c9a45c', ratio: 1.8 },
+  { name: 'sage', wall: '#e6dfc6', floor: ['oak_wood_planks', '#b88a5e'], fabric: '#5d7148', sofa: '#efe6d2', wood: '#7a5636', cabinet: '#f0eee2', curtain: '#8a6a3a', rug: ['#ece2c8', '#5d7148', '#a77b45'], trim: '#b89558', ratio: 1.4 },
+  { name: 'terracotta', wall: '#ecd8bc', floor: ['oak_wood_planks', '#8a5a38'], fabric: '#9a3f22', sofa: '#eadbc2', wood: '#4a3024', cabinet: '#f5ecdf', curtain: '#9a3f22', rug: ['#efdcbc', '#9a3f22', '#d1a65a'], trim: '#c9a45c', ratio: 1.65 },
+  { name: 'stone', wall: '#e8dac4', floor: ['oak_wood_planks', '#6e4a32'], fabric: '#6b4a35', sofa: '#e4d8c4', wood: '#2f2a26', cabinet: '#efe7da', curtain: '#6b3a2a', rug: ['#e6d8bf', '#6b4a35', '#b88d52'], trim: '#b89558', ratio: 1.25 },
 ];
 function hashId(s) {
   let h = 2166136261;
@@ -296,12 +297,17 @@ function applyTheme(group, th) {
         [M.linen, tint(M.linen, th.sofa)],
         [M.walnut, tint(M.walnut, th.wood)],
         [M.cabinet, tint(M.cabinet, th.cabinet)],
-        [M.rugA, tint(M.rugA, new THREE.Color(th.fabric).lerp(new THREE.Color('#e8e0d2'), 0.65))],
+        [M.rugA, rugMat(th.rug[0], th.rug[1], th.rug[2])],
+        [M.rugB, rugMat(th.rug[1], th.rug[0], th.rug[2])],
+        [M.curtain, tint(M.curtain, th.curtain)],
+        [IM().crown, Object.assign(tint(IM().crown, th.trim), { metalness: 0.75, roughness: 0.32 })],
       ]),
     );
   }
   const map = _swap.get(th.name);
   group.traverse((o) => {
+    // sofas and armchairs are re-covered in the home's upholstery colour
+    if (o.userData.asset && /sofa|arm_chair/.test(o.userData.asset.id)) o.userData.asset.tint = th.sofa;
     if (o.isMesh && map.has(o.material)) o.material = map.get(o.material);
   });
 }

@@ -382,8 +382,8 @@ export class Stage {
         o.receiveShadow = true;
       }
       if (o.userData.asset) {
-        const { id, variant } = o.userData.asset;
-        const key = id + '|' + (variant || '');
+        const { id, variant, tint } = o.userData.asset;
+        const key = id + '|' + (variant || '') + '|' + (tint || '');
         if (!slots.has(key)) slots.set(key, []);
         slots.get(key).push(o);
       }
@@ -392,13 +392,22 @@ export class Stage {
     model.updateMatrixWorld(true);
     const inv = model.matrixWorld.clone().invert();
     for (const [key, list] of slots) {
-      const [id, variant] = key.split('|');
+      const [id, variant, tint] = key.split('|');
       loadModel(id)
         .then((src) => {
           if (this.model !== model) return;
           const m4 = new THREE.Matrix4();
           for (const part of extractParts(src, variant || null)) {
-            const im = new THREE.InstancedMesh(part.geometry, part.material, list.length);
+            let mat = part.material;
+            if (tint && mat?.color) {
+              // a fabric cover: the model's shape and folds, in the home's colour
+              mat = mat.clone();
+              mat.map = null;
+              mat.color = new THREE.Color(tint);
+              mat.roughness = 0.9;
+              mat.metalness = 0;
+            }
+            const im = new THREE.InstancedMesh(part.geometry, mat, list.length);
             list.forEach((slot, i) => im.setMatrixAt(i, m4.copy(inv).multiply(slot.matrixWorld).multiply(part.matrix)));
             im.castShadow = !NO_SHADOW.has(id);
             im.receiveShadow = true;
@@ -479,8 +488,8 @@ export class Stage {
       L.mx = (e.clientX - r.left) / r.width - 0.5;
       L.my = (e.clientY - r.top) / r.height - 0.5;
       if (!L.drag) return;
-      L.vy = -(e.clientX - lx) * 0.0035;
-      L.vp = (e.clientY - ly) * 0.002;
+      L.vy = L.vy * 0.5 - (e.clientX - lx) * 0.00175;
+      L.vp = L.vp * 0.5 + (e.clientY - ly) * 0.001;
       L.yaw += L.vy;
       L.pitch += L.vp;
       lx = e.clientX;
@@ -513,9 +522,12 @@ export class Stage {
     const lim = this.opts.yawLimit ?? 0.9;
     L.yaw = Math.max(-lim, Math.min(lim, L.yaw));
     L.pitch = Math.max(-0.12, Math.min(0.22, L.pitch));
+    const e = 1 - Math.exp(-dt * 2.2);
+    L.sx = (L.sx || 0) + (L.mx - (L.sx || 0)) * e;
+    L.sy = (L.sy || 0) + (L.my - (L.sy || 0)) * e;
     const s = L.sph.clone();
-    s.theta += L.yaw + L.mx * 0.04;
-    s.phi = Math.max(0.6, Math.min(1.55, s.phi - L.pitch + L.my * 0.025));
+    s.theta += L.yaw - L.sx * 0.16;
+    s.phi = Math.max(0.6, Math.min(1.55, s.phi - L.pitch + L.sy * 0.09));
     this.camera.position.setFromSpherical(s).add(this.target);
     this.camera.lookAt(this.target);
   }

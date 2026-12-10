@@ -31,6 +31,9 @@ export function FM() {
     screen: std('#0c0d10', 0.15, 0.3),
     rugA: std('#cdbfa8', 1),
     rugB: std('#9d8f80', 1),
+    gold: std('#c8a25a', 0.28, 1),
+    curtain: std('#8a4a2a', 0.92, 0, { side: THREE.DoubleSide }),
+    tvPic: new THREE.MeshBasicMaterial({ map: tvTexture(), toneMapped: false }),
     water: new THREE.MeshPhysicalMaterial({ color: '#7fc4cc', roughness: 0.05, transparent: true, opacity: 0.85, envMapIntensity: 1.4, emissive: '#2bc4dc', emissiveIntensity: 0 }),
     crystal: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0, metalness: 0.1, envMapIntensity: 3, transparent: true, opacity: 0.75, emissive: '#ffe2b0', emissiveIntensity: 0 }),
     bulb: std('#fff4dc', 0.3, 0, { emissive: '#ffcf8a', emissiveIntensity: 0 }),
@@ -122,9 +125,152 @@ export function chandelier(x, y, z, s = 1, fx = null, light = true) {
 }
 
 // ---------- pieces ----------
+/** a woven rug: plain colour, or a painted pattern (border, medallion) stretched once over it */
 export function rug(w, d, mat) {
   const g = new THREE.Group();
-  bx(g, w, 0.015, d, mat, 0, 0.005, 0).castShadow = false;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.015, d), mat);
+  m.position.y = 0.0125;
+  m.receiveShadow = true;
+  g.add(m);
+  return g;
+}
+const _rugs = new Map();
+/** a classic rug texture: border, double frame, centre medallion and corner motifs */
+export function rugMat(field, border, ink = border) {
+  const key = field + border + ink;
+  if (_rugs.has(key)) return _rugs.get(key);
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 360;
+  const g = c.getContext('2d');
+  g.fillStyle = border;
+  g.fillRect(0, 0, 512, 360);
+  g.fillStyle = field;
+  g.fillRect(24, 24, 464, 312);
+  g.strokeStyle = ink;
+  g.lineWidth = 4;
+  g.strokeRect(40, 40, 432, 280);
+  g.lineWidth = 1.5;
+  g.strokeRect(52, 52, 408, 256);
+  // a scalloped band inside the border
+  g.fillStyle = ink;
+  for (let x = 30; x < 490; x += 16) for (const y of [12, 348]) (g.beginPath(), g.arc(x, y, 3, 0, 6.3), g.fill());
+  for (let y = 30; y < 340; y += 16) for (const x of [12, 500]) (g.beginPath(), g.arc(x, y, 3, 0, 6.3), g.fill());
+  g.save();
+  g.translate(256, 180);
+  g.globalAlpha = 0.9;
+  g.fillStyle = border;
+  g.beginPath();
+  g.ellipse(0, 0, 96, 64, 0, 0, 6.3);
+  g.fill();
+  g.fillStyle = field;
+  g.beginPath();
+  g.ellipse(0, 0, 76, 48, 0, 0, 6.3);
+  g.fill();
+  g.fillStyle = ink;
+  for (let i = 0; i < 8; i++) {
+    g.rotate(Math.PI / 4);
+    g.beginPath();
+    g.ellipse(46, 0, 18, 6, 0, 0, 6.3);
+    g.fill();
+  }
+  g.beginPath();
+  g.arc(0, 0, 10, 0, 6.3);
+  g.fill();
+  g.restore();
+  g.fillStyle = ink;
+  for (const [x, y] of [[78, 78], [434, 78], [78, 282], [434, 282]]) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.PI / 4);
+    g.fillRect(-11, -11, 22, 22);
+    g.restore();
+  }
+  // a little noise, so it reads as wool and not as paint
+  const im = g.getImageData(0, 0, 512, 360);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 16;
+    im.data[i] += n;
+    im.data[i + 1] += n;
+    im.data[i + 2] += n;
+  }
+  g.putImageData(im, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+  _rugs.set(key, m);
+  return m;
+}
+/** a soft picture for the TVs: a city at dusk */
+function tvTexture() {
+  const c = document.createElement('canvas');
+  c.width = 320;
+  c.height = 180;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 180);
+  sky.addColorStop(0, '#20324a');
+  sky.addColorStop(0.55, '#d98b57');
+  sky.addColorStop(1, '#f3c27a');
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 320, 180);
+  g.fillStyle = 'rgba(255,236,200,0.9)';
+  g.beginPath();
+  g.arc(210, 112, 16, 0, 6.3);
+  g.fill();
+  let x = 0;
+  while (x < 320) {
+    const w = 10 + Math.random() * 22, h = 30 + Math.random() * 80;
+    g.fillStyle = '#1d2230';
+    g.fillRect(x, 180 - h, w, h);
+    g.fillStyle = 'rgba(255,214,150,0.8)';
+    for (let yy = 180 - h + 6; yy < 176; yy += 7) for (let xx = x + 3; xx < x + w - 3; xx += 5) if (Math.random() < 0.35) g.fillRect(xx, yy, 2, 3);
+    x += w + 1;
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+/** a wall TV with a slim frame, its centre at height y */
+export function tv(w = 1.6, y = 1.25) {
+  const M = FM();
+  const g = new THREE.Group();
+  const h = w * 0.5625;
+  bx(g, w + 0.04, h + 0.04, 0.04, M.black, 0, y - h / 2 - 0.02, 0);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), M.tvPic);
+  s.position.set(0, y, 0.021);
+  g.add(s);
+  return g;
+}
+/** a pair of floor-length drapes on a brass rod, w wide, hung from height h */
+export function curtains(w, h) {
+  const M = FM();
+  const g = new THREE.Group();
+  const pw = Math.min(1.1, w * 0.22), ch = h - 0.25;
+  const geo = new THREE.PlaneGeometry(pw, ch, 18, 1);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) / pw) * Math.PI * 7) * 0.05);
+  geo.computeVertexNormals();
+  for (const s of [-1, 1]) {
+    const m = new THREE.Mesh(geo, M.curtain);
+    m.position.set(s * (w / 2 - pw / 2), ch / 2 + 0.02, 0.08);
+    m.castShadow = true;
+    g.add(m);
+    // a tie-back in brass
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(pw * 0.32, 0.015, 6, 16, Math.PI), M.gold);
+    tie.position.set(s * (w / 2 - pw / 2), 1.05, 0.12);
+    tie.rotation.x = Math.PI / 2;
+    g.add(tie);
+  }
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, w + 0.2, 10), M.gold);
+  rod.rotation.z = Math.PI / 2;
+  rod.position.set(0, ch + 0.08, 0.1);
+  g.add(rod);
+  for (const s of [-1, 1]) {
+    const f = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), M.gold);
+    f.position.set(s * (w / 2 + 0.1), ch + 0.08, 0.1);
+    g.add(f);
+  }
   return g;
 }
 export function bed(fx) {
@@ -243,13 +389,13 @@ export function fireplace() {
 export function living() {
   const M = FM();
   const g = new THREE.Group();
-  g.add(rug(3.6, 2.6, M.rugA));
+  g.add(rug(3.8, 2.8, M.rugA));
   g.add(plant('sofa_03', 0, -1.05, 1, 0));
   g.add(plant('modern_coffee_table_01', 0, 0.15, 1, Math.PI / 2));
   g.add(plant('modern_arm_chair_01', 1.55, 0.25, 1, -Math.PI / 2));
   g.add(plant('modern_arm_chair_01', -1.55, 0.25, 1, Math.PI / 2));
   bx(g, 2.2, 0.45, 0.42, M.walnut, 0, 0, 1.9); // media console facing the sofa
-  bx(g, 1.6, 0.92, 0.05, M.screen, 0, 0.75, 1.95);
+  g.add(place(tv(1.65, 1.2), 0, 0, 1.97, Math.PI));
   g.add(plant('potted_plant_01', -2.1, -1.2, 1, 0));
   return g;
 }
@@ -287,7 +433,7 @@ export function wardrobe(w = 2.4) {
 export function cinema() {
   const M = FM();
   const g = new THREE.Group();
-  bx(g, 3.2, 1.8, 0.05, M.screen, 0, 0.5, -2);
+  g.add(place(tv(3.2, 1.4), 0, 0, -2.03, 0));
   for (let r = 0; r < 2; r++) for (let i = -1; i <= 1; i++) {
     const s = new THREE.Group();
     bx(s, 0.85, 0.45, 0.9, M.velvet, 0, 0, 0);
@@ -343,6 +489,20 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
     g.add(o);
   };
   const big = w * d;
+  // pieces fixed to a wall, placed in the room's own frame (x across, z along its length)
+  const hx = (rot ? d : w) / 2, hz = (rot ? w : d) / 2;
+  const onWall = (o, lx, lz, lr) => {
+    const p = new THREE.Group();
+    o.position.set(lx, 0, lz);
+    o.rotation.y = lr;
+    p.add(o);
+    p.rotation.y = rot;
+    g.add(p);
+  };
+  const drapes = (side, maxW) => {
+    const span = Math.min(maxW, 2 * hz * 0.7);
+    if (span > 1.4 && h > 2.4) onWall(curtains(span, h), side * (hx - 0.03), 0, -side * Math.PI / 2);
+  };
   switch (kind) {
     case 'living':
       if (big > 70) {
@@ -362,6 +522,7 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
       }
       // the fireplace on the end wall, facing into the room
       g.add(rot ? place(fireplace(), 0, 0, -d / 2 + 0.25, 0) : place(fireplace(), -w / 2 + 0.25, 0, 0, Math.PI / 2));
+      drapes(rot ? -1 : 1, 4.4);
       break;
     case 'kitchen':
       add(kitchen(Math.min(5, Math.max(w, d) * 0.55), fx), 5, 3.2);
@@ -374,17 +535,24 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
       break;
     case 'master':
       add(bed(fx), 4, 2.8);
-      g.add(place(rug(3, 2.2, M.rugB), 0, 0, 0.6));
+      onWall(rug(3.2, 2.4, M.rugB), 0, 0.7, 0);
+      if (hz > 2.4) onWall(tv(1.5, 1.3), 0, hz - 0.06, Math.PI);
+      drapes(1, 3.4);
       if (chandeliers) g.add(chandelier(0, h, 0.4, 0.8, fx, false));
       break;
     case 'bedroom':
       add(bed(fx), 4, 2.8);
+      onWall(rug(2.6, 1.9, M.rugB), 0, 0.6, 0);
+      if (hz > 2.2) onWall(tv(1.2, 1.25), 0, hz - 0.06, Math.PI);
+      drapes(1, 3);
       break;
     case 'dressing':
       add(wardrobe(Math.min(3, Math.max(w, d) - 0.6)), 3, 0.8);
       break;
     case 'study':
       add(study(), 2.6, 2.6);
+      onWall(rug(2.2, 1.6, M.rugA), 0, 0.2, 0);
+      drapes(1, 2.8);
       break;
     case 'bath':
     case 'wc':
@@ -392,6 +560,7 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
       break;
     case 'hall':
       add(hall(), 1.4, 1.4);
+      if (big > 9) onWall(rug(Math.min(3.2, hx * 1.3), Math.min(2.2, hz * 1.2), M.rugA), 0, 0, 0);
       if (chandeliers) g.add(chandelier(0, h, 0, 1.1, fx, false));
       break;
     case 'terrace':

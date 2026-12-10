@@ -315,9 +315,15 @@ export class Walk {
       el.setPointerCapture(e.pointerId);
     }, sig);
     el.addEventListener('pointermove', (e) => {
-      if (!this.on || !down) return;
+      if (!this.on) return;
+      if (e.pointerType === 'mouse') {
+        const r = el.getBoundingClientRect();
+        this.hmx = (e.clientX - r.left) / r.width - 0.5;
+        this.hmy = (e.clientY - r.top) / r.height - 0.5;
+      }
+      if (!down) return;
       if (Math.abs(e.clientX - down.x) > Math.abs(e.clientY - down.y) * 0.8) {
-        this.yaw += (e.clientX - down.lx) * 0.0042 * (this.cam.fov / 60);
+        this.yawT = (this.yawT ?? this.yaw) + (e.clientX - down.lx) * 0.0042 * (this.cam.fov / 60);
         this.settle = 0;
       }
       down.lx = e.clientX;
@@ -348,8 +354,8 @@ export class Walk {
       const k = e.key;
       if (k === 'ArrowDown' || k === 'PageDown') this.next();
       else if (k === 'ArrowUp' || k === 'PageUp') this.prev();
-      else if (k === 'ArrowLeft') this.yaw += 0.3;
-      else if (k === 'ArrowRight') this.yaw -= 0.3;
+      else if (k === 'ArrowLeft') this.yawT = (this.yawT ?? this.yaw) + 0.3;
+      else if (k === 'ArrowRight') this.yawT = (this.yawT ?? this.yaw) - 0.3;
       else return;
       e.preventDefault();
     }, sig);
@@ -377,7 +383,16 @@ export class Walk {
         this.fade.style.transition = '';
       }
     }
+    // drag glides out; the mouse leans the view a little towards where it points
+    if (f) this.yawT = null;
+    else if (this.yawT != null) {
+      this.yaw += (this.yawT - this.yaw) * (1 - Math.exp(-dt * 7));
+      if (Math.abs(this.yawT - this.yaw) < 1e-4) this.yawT = null;
+    }
+    const e = 1 - Math.exp(-dt * 2.2);
+    this.hx = (this.hx || 0) + ((this.hmx || 0) - (this.hx || 0)) * e;
+    this.hy = (this.hy || 0) + ((this.hmy || 0) - (this.hy || 0)) * e;
     this.cam.position.set(this.x, this.eyeY, this.z);
-    this.cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.cam.rotation.set(this.pitch - this.hy * 0.12, this.yaw - this.hx * 0.22, 0, 'YXZ');
   }
 }

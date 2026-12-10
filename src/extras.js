@@ -16,45 +16,109 @@ export function runIntro(ready) {
   const size = () => ((cv.width = innerWidth * dpr), (cv.height = innerHeight * dpr));
   size();
   addEventListener('resize', size);
-  const stars = Array.from({ length: 160 }, () => ({ x: Math.random(), y: Math.random(), r: rand(0.3, 1.3), p: rand(0, 6) }));
-  const falling = [];
-  let raf, t0 = performance.now(), last = t0, next = 0;
+  // the sky is painted once (faint stars, the Milky Way); only the bright stars twinkle and one shooting star passes now and then
+  const bg = document.createElement('canvas'), bgx = bg.getContext('2d');
+  const TINTS = ['255,255,255', '255,244,226', '226,236,255', '255,236,214', '214,228,255'];
+  let bright = [];
+  const paint = () => {
+    const W = (bg.width = cv.width), H = (bg.height = cv.height), A = (W * H) / (dpr * dpr);
+    // the Milky Way: a soft diagonal band of light
+    bgx.save();
+    bgx.translate(W * 0.5, H * 0.45);
+    bgx.rotate(-0.5);
+    for (let i = 0; i < 90; i++) {
+      const x = rand(-0.75, 0.75) * W, y = rand(-1, 1) * rand(0, 1) * H * 0.13, r = rand(0.04, 0.14) * Math.max(W, H);
+      const gr = bgx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(210,220,255,${rand(0.006, 0.018)})`);
+      gr.addColorStop(1, 'rgba(210,220,255,0)');
+      bgx.fillStyle = gr;
+      bgx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // dust of tiny stars, thicker along the band
+    for (let i = 0; i < A / 900; i++) {
+      const x = rand(-0.75, 0.75) * W, y = rand(-1, 1) * rand(0, 1) * rand(0, 1) * H * 0.16;
+      bgx.fillStyle = `rgba(${TINTS[i % 5]},${rand(0.15, 0.55)})`;
+      bgx.fillRect(x, y, rand(0.4, 1.1) * dpr, rand(0.4, 1.1) * dpr);
+    }
+    bgx.restore();
+    // the field: many faint stars, fewer middle ones
+    for (let i = 0; i < A / 1400; i++) {
+      const m = Math.pow(Math.random(), 3); // most stars are faint
+      const x = Math.random() * W, y = Math.random() * H, r = (0.35 + m * 1.1) * dpr;
+      bgx.fillStyle = `rgba(${TINTS[(Math.random() * 5) | 0]},${0.25 + m * 0.6})`;
+      bgx.beginPath();
+      bgx.arc(x, y, r, 0, 6.3);
+      bgx.fill();
+    }
+    // bright stars: drawn live, with a glow and a four-point sparkle
+    bright = Array.from({ length: Math.round(A / 38000) + 6 }, (_, i) => ({ x: Math.random() * W, y: Math.random() * H * 0.85, r: rand(1, 2.1) * dpr, p: rand(0, 6.3), s: rand(0.5, 1.2), c: TINTS[i % 5], spike: i % 3 === 0 }));
+  };
+  paint();
+  addEventListener('resize', paint);
+  const star = (x, y, r, a, c, spike) => {
+    const glow = g.createRadialGradient(x, y, 0, x, y, r * 7);
+    glow.addColorStop(0, `rgba(${c},${0.5 * a})`);
+    glow.addColorStop(0.25, `rgba(${c},${0.12 * a})`);
+    glow.addColorStop(1, `rgba(${c},0)`);
+    g.fillStyle = glow;
+    g.fillRect(x - r * 7, y - r * 7, r * 14, r * 14);
+    if (spike) {
+      const L = r * 9 * a;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const sg = g.createLinearGradient(x - dx * L, y - dy * L, x + dx * L, y + dy * L);
+        sg.addColorStop(0, `rgba(${c},0)`);
+        sg.addColorStop(0.5, `rgba(${c},${0.55 * a})`);
+        sg.addColorStop(1, `rgba(${c},0)`);
+        g.strokeStyle = sg;
+        g.lineWidth = 0.8 * dpr;
+        g.beginPath();
+        g.moveTo(x - dx * L, y - dy * L);
+        g.lineTo(x + dx * L, y + dy * L);
+        g.stroke();
+      }
+    }
+    g.fillStyle = `rgba(255,255,255,${a})`;
+    g.beginPath();
+    g.arc(x, y, r * 0.7, 0, 6.3);
+    g.fill();
+  };
+  let meteor = null;
+  let raf, t0 = performance.now(), last = t0, next = rand(0.9, 1.6);
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
-    const dt = (now - last) / 1000, W = cv.width, H = cv.height;
+    const dt = Math.min(0.05, (now - last) / 1000), W = cv.width, H = cv.height;
     last = now;
     g.clearRect(0, 0, W, H);
-    for (const s of stars) {
-      g.globalAlpha = 0.35 + 0.35 * Math.sin(now / 700 + s.p);
-      g.fillStyle = '#f3efe4';
-      g.beginPath();
-      g.arc(s.x * W, s.y * H, s.r * dpr, 0, 6.3);
-      g.fill();
-    }
+    g.globalAlpha = 1;
+    g.drawImage(bg, 0, 0);
+    for (const b of bright) star(b.x, b.y, b.r, 0.55 + 0.45 * Math.sin(now / 1000 * b.s + b.p), b.c, b.spike);
+    // one shooting star at a time, every few seconds: a bright head and a long fading tail
     next -= dt;
-    if (next <= 0) {
-      falling.push({ x: rand(0.1, 1.1) * W, y: rand(-0.1, 0.35) * H, v: rand(0.9, 1.5) * H, a: rand(2.1, 2.5), life: 0 });
-      next = rand(0.12, 0.45);
+    if (!meteor && next <= 0) {
+      const ang = rand(2.55, 2.8); // falling down and to the left
+      meteor = { x: rand(0.45, 1) * W, y: rand(0.02, 0.3) * H, a: ang, v: rand(0.55, 0.8) * Math.max(W, H), life: 0, dur: rand(0.9, 1.3) };
     }
-    for (let i = falling.length - 1; i >= 0; i--) {
-      const f = falling[i];
-      f.life += dt;
-      const dx = Math.cos(f.a) * f.v * dt, dy = Math.sin(f.a) * f.v * dt;
-      f.x += dx;
-      f.y += dy;
-      const len = 0.16 * H, tx = f.x - Math.cos(f.a) * len, ty = f.y - Math.sin(f.a) * len;
-      const gr = g.createLinearGradient(f.x, f.y, tx, ty);
-      const a = Math.min(1, f.life * 3) * clamp01(1.4 - f.life);
-      gr.addColorStop(0, `rgba(255,250,235,${a})`);
-      gr.addColorStop(1, 'rgba(255,250,235,0)');
-      g.globalAlpha = 1;
+    if (meteor) {
+      const m = meteor;
+      m.life += dt;
+      const k = m.life / m.dur, ease = 1 - Math.pow(1 - Math.min(1, k), 2);
+      m.x += Math.cos(m.a) * m.v * dt * (1 - ease * 0.6);
+      m.y += Math.sin(m.a) * m.v * dt * (1 - ease * 0.6);
+      const a = Math.sin(Math.PI * Math.min(1, k)); // fades in and out
+      const len = Math.max(W, H) * 0.14 * (0.4 + a * 0.6), tx = m.x - Math.cos(m.a) * len, ty = m.y - Math.sin(m.a) * len;
+      const gr = g.createLinearGradient(m.x, m.y, tx, ty);
+      gr.addColorStop(0, `rgba(255,252,240,${0.9 * a})`);
+      gr.addColorStop(0.3, `rgba(210,225,255,${0.35 * a})`);
+      gr.addColorStop(1, 'rgba(210,225,255,0)');
       g.strokeStyle = gr;
-      g.lineWidth = 1.6 * dpr;
+      g.lineCap = 'round';
+      g.lineWidth = 1.3 * dpr;
       g.beginPath();
-      g.moveTo(f.x, f.y);
+      g.moveTo(m.x, m.y);
       g.lineTo(tx, ty);
       g.stroke();
-      if (f.life > 1.4 || f.y > H * 1.1) falling.splice(i, 1);
+      star(m.x, m.y, 1.4 * dpr, a, '255,250,235', false);
+      if (k >= 1) (meteor = null), (next = rand(2.5, 4.5));
     }
   };
   raf = requestAnimationFrame(frame);
@@ -69,6 +133,7 @@ export function runIntro(ready) {
     setTimeout(() => {
       cancelAnimationFrame(raf);
       removeEventListener('resize', size);
+      removeEventListener('resize', paint);
       el.remove();
     }, 1700);
     document.body.classList.add('intro-done');

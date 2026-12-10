@@ -677,8 +677,10 @@ export class PhotoScene {
     const ease = 1 - Math.exp(-dt * 6);
     v.cx += (v.tx - v.cx) * ease;
     v.cy += (v.ty - v.cy) * ease;
-    v.px += (v.mx * 0.01 - v.px) * (1 - Math.exp(-dt * 2.5));
-    v.py += (v.my * 0.007 - v.py) * (1 - Math.exp(-dt * 2.5));
+    // the mouse leans the view gently: up, down, left and right, with a slow easing so it never jerks
+    const pe = 1 - Math.exp(-dt * 1.8);
+    v.px += (v.mx * 0.032 - v.px) * pe;
+    v.py += (v.my * 0.024 - v.py) * pe;
     const cx = lim(v.cx + v.px, sx), cy = lim(v.cy + v.py, sy);
 
     if (!this.gl) {

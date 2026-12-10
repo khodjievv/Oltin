@@ -1172,3 +1172,6 @@ body:has(.adm) .nav, body:has(.adm) .prefs, body:has(.adm) .saved, body:has(.adm
   :root { --z: 0.85; }
   html { zoom: var(--z); }
 }
+
+/* intro: a deep night sky, a faint warm glow over the horizon */
+.intro { background: radial-gradient(140% 70% at 50% 115%, rgba(196, 140, 92, 0.22) 0%, rgba(196, 140, 92, 0) 45%), radial-gradient(120% 100% at 40% 0%, #13202c 0%, #0a1219 55%, #05090d 100%); }
