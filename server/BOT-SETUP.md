@@ -67,3 +67,29 @@ Vercel → project → **Cron Jobs** shows the 8:00 job (`/api/cron`, 03:00 UTC)
 `https://oltin-rose.vercel.app/api/cron?key=<TELEGRAM_WEBHOOK_SECRET>&only=report`
 (`only=` can be `report`, `remind`, `follow` or `digest`).
 Errors show in Vercel → **Logs**.
+
+## Card payments in the bot (Click or Payme)
+
+Top-ups in the bot use Telegram's own payment form. The card is typed into the payment
+provider's secure page inside Telegram; Oltin never sees or stores card numbers. The balance
+goes up only after the provider confirms the payment, each payment counts once, and every invoice
+is signed so its amount and receiver can't be changed.
+
+1. In Telegram, open **@BotFather** → `/mybots` → **OltinAssistantBot** → **Payments**.
+2. Pick **Click** or **Payme** (Uzbekistan).
+   - First choose the **test** version (for example "Click Test"). BotFather gives a token with `:TEST:` in it.
+   - For real money, connect the **live** version. Click or Payme will ask you for a merchant contract.
+3. Vercel → oltin → Settings → Environment Variables → add `TELEGRAM_PAYMENT_TOKEN` = that token (type **Sensitive**),
+   then Deployments → ⋯ on the latest → **Redeploy**.
+
+With a test token the bot says "Test mode: no real money is charged", and the website's demo card still works.
+With a live token the website's demo card switches off by itself and sends people to the bot for card top-ups.
+
+### Test money (admins only)
+
+Signed in to the bot as an admin (`/login`):
+
+- `/balance + 500000`: adds 500 000 so'm to your own balance
+- `/balance + 500000 client@mail.com`: adds it to a client's balance
+
+Each one is recorded in the balance history as a test top-up with who added it.

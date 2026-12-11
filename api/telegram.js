@@ -20,7 +20,7 @@
 //   FIREBASE_SERVICE_ACCOUNT already set for sign-in; lets the bot remember chats and see owners' listings
 import { FLY_VIDEOS, PROPERTIES, UZS_RATE, VIDEO_TOURS, photoUrl } from '../src/data.js';
 import { BLOCKED, admin, checkCode, cleanEmail, configured, isAdminUser, issueCode, reply, userForEmail, validEmail } from './_otp.js';
-import { PLANS, demoTopupOpen, getWallet, payListing, topup } from './_wallet.js';
+import { PLANS, TOPUP_MAX, credit, getWallet, livePayments, payListing, payPayload, payToken, readPayload } from './_wallet.js';
 import { leadButtons, leadText, notifyAdmins } from './_notify.js';
 import { SLOTS, X, bookingDays, dayLabel, tashDate } from './_bot-text.js';
 import { morningReport, quickStats } from './_report.js';
@@ -496,6 +496,70 @@ async function sendLoginCode(chat, s) {
 
 // ---------------------------------------------------------------- balance and listings (the same as the website's account page)
 const TOPUPS = [100_000, 500_000, 1_000_000, 5_000_000];
+function sendTopupInvoice(chat, s, amount) {
+  const x = X[s.lang];
+  return tg('sendInvoice', {
+    chat_id: chat,
+    title: x.payTitle,
+    description: x.payDesc(money(amount)),
+    payload: payPayload(s.uid, amount), // signed: who gets the money and how much
+    provider_token: payToken(),
+    currency: 'UZS',
+    prices: [{ label: x.payTitle, amount: amount * 100 }], // in tiyin
+    photo_url: `${SITE()}/og.jpg`,
+    photo_width: 1200,
+    photo_height: 630,
+  });
+}
+
+// ---- Telegram payments: the last check before the card is charged, then the money arrives
+async function preCheckout(q) {
+  const p = readPayload(q.invoice_payload);
+  const ok = !!p && q.currency === 'UZS' && q.total_amount === p.amount * 100 && !!payToken();
+  let exists = false;
+  if (ok) exists = await admin().auth.getUser(p.uid).then(() => true, () => false);
+  const lang = (await load(q.from.id).catch(() => ({}))).lang || langOf(q.from.language_code);
+  return tg('answerPreCheckoutQuery', ok && exists ? { pre_checkout_query_id: q.id, ok: true } : { pre_checkout_query_id: q.id, ok: false, error_message: X[lang].payBad });
+}
+async function paymentDone(chat, s, sp) {
+  const x = X[s.lang];
+  const p = readPayload(sp.invoice_payload, 60 * 864e5);
+  if (!p || sp.currency !== 'UZS' || sp.total_amount !== p.amount * 100) {
+    console.error('payment: payload does not match', sp.telegram_payment_charge_id);
+    await notifyAdmins(`⚠️ Payment needs a manual check: ${esc(String(sp.total_amount / 100))} ${esc(sp.currency)}, Telegram id <code>${esc(sp.telegram_payment_charge_id)}</code>`);
+    return;
+  }
+  const test = !livePayments();
+  const r = await credit(p.uid, p.amount, { method: test ? 'test-card' : 'card', via: 'telegram', ref: `tg_${sp.telegram_payment_charge_id}` });
+  if (r.duplicate) return;
+  await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.payGot(money(p.amount), money(r.balance)) });
+  await notifyAdmins(`💳 ${test ? 'Test payment' : 'Payment'}: <b>${money(p.amount)}</b> · ${esc(s.email || p.uid)}\nProvider id: <code>${esc(sp.provider_payment_charge_id || '-')}</code>`).catch(() => {});
+}
+
+/** /balance + 500000 [email]: test money, admins only */
+async function testTopup(chat, s, text) {
+  const x = X[s.lang];
+  if (s.uid) s.admin = await isAdminUser(s.uid, s.email);
+  if (!s.uid || !s.admin) return say(chat, s.uid ? '🔒' : x.needLogin);
+  const m = text.match(/^\/(?:balance|wallet)(?:@\w+)?\s*\+\s*([\d\s_.,]+?)\s*(\S+@\S+)?\s*$/i);
+  const amount = m ? Number(m[1].replace(/[\s_.,]/g, '')) : NaN;
+  if (!m || !Number.isInteger(amount) || amount < 1 || amount > TOPUP_MAX) return tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.testUsage });
+  let uid = s.uid, who = s.email || 'you';
+  if (m[2]) {
+    const u = await admin().auth.getUserByEmail(cleanEmail(m[2])).catch(() => null); // look up only, never create
+    if (!u) return say(chat, x.testNoUser);
+    uid = u.uid;
+    who = u.email;
+  }
+  try {
+    const r = await credit(uid, amount, { method: 'test', via: 'telegram', by: s.email });
+    return tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.testDone(money(amount), money(r.balance), esc(who)) });
+  } catch (e) {
+    console.error('test topup', e.message);
+    return say(chat, x.topupFail);
+  }
+}
+
 async function showBalance(chat, s) {
   const x = X[s.lang];
   if (!s.uid) return say(chat, x.needLogin);
@@ -925,6 +989,7 @@ const phoneKeyboard = (lang) => ({
 
 // ---------------------------------------------------------------- updates from Telegram
 async function handle(update) {
+  if (update.pre_checkout_query) return preCheckout(update.pre_checkout_query);
   // a tap on "Book a viewing" under a home card
   if (update.callback_query) {
     const q = update.callback_query;
@@ -941,23 +1006,20 @@ async function handle(update) {
       if (s.auth?.email && !BLOCKED.has(s.auth.email)) await sendLoginCode(chat, s);
       return save(chat, s);
     }
-    if (data === 'tp' || data.startsWith('tp:') || data.startsWith('tk:')) {
+    if (data === 'tp' || data.startsWith('tp:')) {
+      // top-up with a real card: Telegram's own payment form (Click / Payme); the card never reaches us
       if (!s.uid) return say(chat, x.needLogin);
-      if (!demoTopupOpen()) return tg('sendMessage', { chat_id: chat, text: x.topupOff, reply_markup: { inline_keyboard: [[{ text: x.siteBtn, url: `${SITE()}/#/account` }]] } });
+      if (!payToken()) return tg('sendMessage', { chat_id: chat, text: x.payOff, reply_markup: { inline_keyboard: [[{ text: x.siteBtn, url: `${SITE()}/#/account` }]] } });
       if (data === 'tp') {
         const rows = [TOPUPS.slice(0, 2), TOPUPS.slice(2)].map((r) => r.map((a) => ({ text: money(a), callback_data: `tp:${a}` })));
-        return tg('sendMessage', { chat_id: chat, text: x.topupPick, reply_markup: { inline_keyboard: rows } });
+        return tg('sendMessage', { chat_id: chat, text: x.payPick + (livePayments() ? '' : x.payTest), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
       }
       const amount = +data.slice(3);
       if (!TOPUPS.includes(amount)) return;
-      if (data.startsWith('tp:')) return tg('sendMessage', { chat_id: chat, text: x.topupConfirm(money(amount)), parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: `${x.pay} ${money(amount)}`, callback_data: `tk:${amount}` }]] } });
-      try {
-        const balance = await topup(s.uid, amount, 'telegram');
-        await tg('editMessageReplyMarkup', { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
-        await tg('sendMessage', { chat_id: chat, text: x.topupDone(money(amount), money(balance)), parse_mode: 'HTML' });
-      } catch (e) {
-        console.error('bot topup', e.message);
-        await say(chat, e.message === 'topup-off' ? x.topupOff : x.topupFail);
+      const r = await sendTopupInvoice(chat, s, amount);
+      if (!r.ok) {
+        console.error('invoice', r.description);
+        await say(chat, x.topupFail);
       }
       return;
     }
@@ -1091,6 +1153,11 @@ async function handle(update) {
   s.history ||= [];
   s.lang ||= langOf(from.language_code);
 
+  // a finished card payment
+  if (msg.successful_payment) {
+    await paymentDone(chat, s, msg.successful_payment);
+    return save(chat, s);
+  }
   // a shared phone number
   if (msg.contact) {
     s.contact = { phone: msg.contact.phone_number, name: [msg.contact.first_name, msg.contact.last_name].filter(Boolean).join(' ') };
@@ -1178,6 +1245,10 @@ async function handle(update) {
     s.auth = null;
     s.pending = null;
     await say(chat, x.cancel, { reply_markup: { remove_keyboard: true } });
+    return save(chat, s);
+  }
+  if ((cmd === 'balance' || cmd === 'wallet') && /^\/\w+(@\w+)?\s*\+/.test(text)) {
+    await testTopup(chat, s, text);
     return save(chat, s);
   }
   if (cmd === 'balance' || cmd === 'wallet') return showBalance(chat, s);
@@ -1288,6 +1359,12 @@ async function readJson(req) {
 let menuDone = false;
 async function setMenu() {
   menuDone = true;
+  // card payments need Telegram's "about to charge" check (pre_checkout_query): make sure the webhook receives it
+  const info = await tg('getWebhookInfo', {});
+  const want = ['message', 'callback_query', 'pre_checkout_query'];
+  if (info.ok && info.result?.url && !want.every((u) => info.result.allowed_updates?.includes(u))) {
+    await tg('setWebhook', { url: info.result.url, secret_token: env('TELEGRAM_WEBHOOK_SECRET'), allowed_updates: want });
+  }
   const cmds = {
     en: [['start', 'Start'], ['draw', 'Draw my dream home'], ['login', 'Sign in with my Oltin account'], ['balance', 'My balance'], ['listings', 'My listings'], ['reset', 'Start a new search'], ['lang', 'Change language']],
     ru: [['start', 'Начать'], ['draw', 'Нарисовать дом мечты'], ['login', 'Войти в аккаунт Oltin'], ['balance', 'Мой баланс'], ['listings', 'Мои объявления'], ['reset', 'Новый поиск'], ['lang', 'Сменить язык']],
@@ -1311,7 +1388,7 @@ export default async function handler(req, res) {
     if (q.get('setup') !== secret) return reply(res, 403, { error: 'forbidden' });
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const url = `https://${host}/api/telegram`;
-    const hook = await tg('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
+    const hook = await tg('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query', 'pre_checkout_query'], drop_pending_updates: true });
     await setMenu();
     // ?avatar=1: make public/bot-avatar.jpg (the Oltin logo) the bot's profile photo
     let avatar = 'unchanged (add &avatar=1 to set it)';

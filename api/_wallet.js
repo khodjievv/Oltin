@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 // The balance, shared by the website (api/wallet.js) and the Telegram bot: wallets/{uid} in Firestore,
 // every change written to wallets/{uid}/tx. Only the server changes it.
 import { admin } from './_otp.js';
@@ -12,7 +13,13 @@ export const TOPUP_MIN = 10_000;
 export const TOPUP_MAX = 50_000_000;
 export const BALANCE_MAX = 500_000_000;
 export const fail = (status, error, extra) => Object.assign(new Error(error), { status, extra });
-export const demoTopupOpen = () => process.env.DEMO_TOPUP !== 'off';
+// Real card payments go through Telegram's own payment form (Click or Payme, connected in @BotFather).
+// TELEGRAM_PAYMENT_TOKEN holds that provider token; a test token contains ":TEST:".
+export const payToken = () => (process.env.TELEGRAM_PAYMENT_TOKEN || '').trim();
+export const livePayments = () => !!payToken() && !payToken().includes(':TEST:');
+// demo top-ups (the website's demo card) close by themselves once real payments are live:
+// otherwise anyone could add free money that then pays for real listings
+export const demoTopupOpen = () => process.env.DEMO_TOPUP !== 'off' && !livePayments();
 
 export async function getWallet(uid, n = 20) {
   const ref = admin().db.collection('wallets').doc(uid);
@@ -66,4 +73,47 @@ export async function payListing(uid, id, via = 'site') {
     tx.update(listingRef, { status: 'live', expires, paidAt: now, paid: plan.price });
     return { balance: balance - plan.price, expires };
   });
+}
+
+/**
+ * Adds money that was really paid (or, for admins, test money). `ref` makes it count once:
+ * the same payment id arriving twice (Telegram can resend an update) adds nothing the second time.
+ */
+export async function credit(uid, amount, { method, via, ref, by } = {}) {
+  amount = Math.round(Number(amount));
+  if (!uid || !Number.isFinite(amount) || amount < 1 || amount > TOPUP_MAX) throw fail(400, 'bad-amount', { min: 1, max: TOPUP_MAX });
+  const { db } = admin();
+  const ref0 = db.collection('wallets').doc(uid);
+  const txRef = ref ? ref0.collection('tx').doc(String(ref).replace(/[^\w-]/g, '_').slice(0, 120)) : ref0.collection('tx').doc();
+  const now = Date.now();
+  return db.runTransaction(async (tx) => {
+    const [w, seen] = await Promise.all([tx.get(ref0), tx.get(txRef)]);
+    const bal = (w.exists ? w.data().balance || 0 : 0);
+    if (seen.exists) return { balance: bal, duplicate: true };
+    const next = bal + amount;
+    if (next > BALANCE_MAX) throw fail(400, 'too-much', { max: BALANCE_MAX });
+    tx.set(ref0, { balance: next, updated: now }, { merge: true });
+    tx.create(txRef, { type: 'topup', amount, method, via, at: now, ...(ref ? { ref: String(ref) } : {}), ...(by ? { by } : {}) });
+    return { balance: next, duplicate: false };
+  });
+}
+
+// An invoice's payload says who is paying and how much, signed so that nobody can change it on the way.
+const payKey = () => crypto.createHmac('sha256', process.env.TELEGRAM_WEBHOOK_SECRET || process.env.TELEGRAM_BOT_TOKEN || 'oltin').update('pay').digest();
+const signPay = (body) => crypto.createHmac('sha256', payKey()).update(body).digest('base64url').slice(0, 22);
+export function payPayload(uid, amount) {
+  const body = `t1|${uid}|${amount}|${Date.now().toString(36)}`;
+  return `${body}|${signPay(body)}`;
+}
+/** checks an invoice payload; returns { uid, amount } or null */
+export function readPayload(payload, maxAgeMs = 2 * DAY) {
+  const parts = String(payload || '').split('|');
+  if (parts.length !== 5 || parts[0] !== 't1') return null;
+  const body = parts.slice(0, 4).join('|');
+  const sig = signPay(body);
+  if (sig.length !== parts[4].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[4]))) return null;
+  const amount = Number(parts[2]);
+  const at = parseInt(parts[3], 36);
+  if (!Number.isInteger(amount) || amount < TOPUP_MIN || amount > TOPUP_MAX || !(Date.now() - at < maxAgeMs)) return null;
+  return { uid: parts[1], amount };
 }
