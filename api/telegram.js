@@ -9,10 +9,10 @@
 //
 // Secrets (Vercel → Project → Settings → Environment Variables), never in the site's code:
 //   TELEGRAM_BOT_TOKEN       from @BotFather
-//   OPENAI_API_KEY           from platform.openai.com
+//   GEMINI_API_KEY           free, from aistudio.google.com/apikey  (or OPENAI_API_KEY from platform.openai.com)
 //   TELEGRAM_WEBHOOK_SECRET  any long random text you make up (letters, digits, _ and -); guards the webhook
 //   TELEGRAM_ADMIN_CHAT      your chat id (or a group's, negative): where client requests go. Optional but recommended.
-//   OPENAI_MODEL             optional, default gpt-4o-mini
+//   AI_MODEL                 optional: default gemini-flash-latest with Gemini, gpt-4o-mini with OpenAI
 //   SITE_URL                 optional, default https://oltin-rose.vercel.app
 //   FIREBASE_SERVICE_ACCOUNT already set for sign-in; lets the bot remember chats and see owners' listings
 import { PROPERTIES, UZS_RATE, photoUrl } from '../src/data.js';
@@ -22,7 +22,11 @@ export const config = { maxDuration: 60 };
 
 const env = (k, d = '') => (process.env[k] || d).trim();
 const SITE = () => env('SITE_URL', 'https://oltin-rose.vercel.app').replace(/\/$/, '');
-const MODEL = () => env('OPENAI_MODEL', 'gpt-4o-mini');
+// Gemini (free tier) or OpenAI: both speak the same chat-completions format
+const AI = () =>
+  env('GEMINI_API_KEY')
+    ? { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: env('GEMINI_API_KEY'), model: env('AI_MODEL', 'gemini-flash-latest') }
+    : { url: 'https://api.openai.com/v1/chat/completions', key: env('OPENAI_API_KEY'), model: env('AI_MODEL', env('OPENAI_MODEL', 'gpt-4o-mini')) };
 const HISTORY = 20; // messages remembered per chat
 const MAX_CARDS = 4; // homes shown at once
 
@@ -283,13 +287,15 @@ ${catalogue(homes)}`;
 }
 
 async function openai(messages) {
-  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+  const ai = AI();
+  const r = await fetch(ai.url, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: MODEL(), messages, tools: TOOLS, temperature: 0.5, max_tokens: 600 }),
+    headers: { Authorization: `Bearer ${ai.key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: ai.model, messages, tools: TOOLS, temperature: 0.5, max_tokens: 800 }),
   });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`openai ${r.status}: ${j.error?.message || ''}`);
+  let j = await r.json().catch(() => ({}));
+  if (Array.isArray(j)) j = j[0] || {}; // Gemini sometimes wraps errors in a list
+  if (!r.ok) throw new Error(`ai ${r.status}: ${j.error?.message || ''}`);
   return j.choices[0].message;
 }
 
@@ -443,7 +449,9 @@ async function readJson(req) {
 
 export default async function handler(req, res) {
   const secret = env('TELEGRAM_WEBHOOK_SECRET');
-  if (!env('TELEGRAM_BOT_TOKEN') || !env('OPENAI_API_KEY') || !secret) return reply(res, 503, { error: 'not-configured', need: ['TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY', 'TELEGRAM_WEBHOOK_SECRET'].filter((k) => !env(k)) });
+  const missing = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'].filter((k) => !env(k));
+  if (!env('GEMINI_API_KEY') && !env('OPENAI_API_KEY')) missing.push('GEMINI_API_KEY');
+  if (missing.length) return reply(res, 503, { error: 'not-configured', need: missing });
 
   if (req.method === 'GET') {
     const q = new URL(req.url, 'http://x').searchParams;
@@ -462,7 +470,7 @@ export default async function handler(req, res) {
     }
     await tg('setMyDescription', { description: 'Oltin Residences — find your dream home in Tashkent. Write in Uzbek, Russian or English.' });
     const me = await tg('getMe', {});
-    return reply(res, hook.ok ? 200 : 502, { webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
+    return reply(res, hook.ok ? 200 : 502, { ai: AI().model, webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
