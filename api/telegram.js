@@ -846,9 +846,15 @@ export default async function handler(req, res) {
         avatar = e.message;
       }
     }
+    // ?name=...: the bot's display name (up to 64 characters)
+    let name = 'unchanged';
+    if (q.get('name')) {
+      const r = await tg('setMyName', { name: q.get('name').slice(0, 64) });
+      name = r.ok ? q.get('name').slice(0, 64) : r.description;
+    }
     const menu = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Oltin 3D', web_app: { url: `${SITE()}/?tg=1` } } });
     const me = await tg('getMe', {});
-    return reply(res, hook.ok ? 200 : 502, { avatar, menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
+    return reply(res, hook.ok ? 200 : 502, { name, avatar, menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
