@@ -26,6 +26,7 @@ import { SLOTS, X, bookingDays, dayLabel, tashDate } from './_bot-text.js';
 import { morningReport, quickStats } from './_report.js';
 import { rank, understand } from './_finder.js';
 import { AVATAR_JPEG } from './_avatar.js';
+import { makeImage } from './_image.js';
 
 export const config = { maxDuration: 60 };
 
@@ -612,7 +613,7 @@ async function showListings(chat, s) {
   await tg('sendMessage', { chat_id: chat, text: lines.join('\n'), parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: { inline_keyboard: rows.slice(0, 20) } });
 }
 
-// ---------------------------------------------------------------- pictures (free: Pollinations; POLLINATIONS_KEY optional for no watermark and higher limits)
+// ---------------------------------------------------------------- pictures (see _image.js: Pollinations with a key, else Gemini)
 async function draw(chat, lang, prompt, mode = 'outside') {
   const t = T[lang];
   await tg('sendChatAction', { chat_id: chat, action: 'upload_photo' });
@@ -620,18 +621,9 @@ async function draw(chat, lang, prompt, mode = 'outside') {
     ? 'Luxury interior design photography of the inside of this home: spacious living room, natural light, designer furniture, photorealistic, high detail, no text'
     : 'Luxury real estate architectural photography, Tashkent Uzbekistan, golden hour, photorealistic, high detail, no text';
   const full = `${prompt.slice(0, 700)}. ${style}`;
-  const seed = Math.floor(Math.random() * 1e6);
-  const key = env('POLLINATIONS_KEY');
-  const url = key
-    ? `https://gen.pollinations.ai/image/${encodeURIComponent(full)}?width=1280&height=832&model=flux&nologo=true&seed=${seed}`
-    : `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=1280&height=832&model=flux&nologo=true&seed=${seed}`;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 1; attempt++) { // makeImage already tries every picture service in turn
     try {
-      const r = await fetch(url, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(40_000) });
-      const type = r.headers.get('content-type') || '';
-      if (!r.ok || !type.startsWith('image/')) throw new Error(`image ${r.status} ${type}`);
-      const img = Buffer.from(await r.arrayBuffer());
-      if (img.length < 5000) throw new Error('image too small');
+      const { buf: img, type } = await makeImage(full);
       const form = new FormData();
       form.append('chat_id', String(chat));
       form.append('caption', t.drawn);
@@ -648,7 +640,6 @@ async function draw(chat, lang, prompt, mode = 'outside') {
       return true;
     } catch (e) {
       console.error('draw', attempt, e.message);
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 4000)); // the free tier allows one picture every few seconds
     }
   }
   await say(chat, t.drawFail);
@@ -832,7 +823,9 @@ async function ai(messages) {
       });
       let j = await r.json().catch(() => ({}));
       if (Array.isArray(j)) j = j[0] || {}; // Gemini sometimes wraps errors in a list
-      if (r.status === 400 && a.fast && /reason|thinking/i.test(j.error?.message || '')) {
+      // a 400 while the speed setting is on: some models (the "lite" ones) don't take it, and Google
+      // only says "invalid argument", so try once more without it before moving to the next AI
+      if (r.status === 400 && a.fast && /reason|thinking|invalid argument/i.test(j.error?.message || '')) {
         console.warn('ai', a.name, 'no reasoning_effort:', j.error?.message);
         a.fast = null; // this model wants its own default
         AI_NO_FAST.add(a.name);

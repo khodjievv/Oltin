@@ -4,6 +4,7 @@
 //   POST /api/site?a=like     { id, dev, on }      a like (no dislikes), once per device
 //   GET  /api/site?a=stats&ids=a,b&dev=…          views and likes for several listings
 //   POST /api/site?a=design   { prompt, lang }     the AI home designer: a picture of the dream home + the closest real homes
+//   GET  /api/site?a=img&p=…&s=…&k=…              the designer's picture (signed link, so only designer requests make pictures)
 //   GET  /api/site?a=unsub&e=…&k=…                 stop the weekly homes email
 import crypto from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -11,6 +12,7 @@ import { PROPERTIES } from '../src/data.js';
 import { admin, body, ipOf, mailKey, reply, sha } from './_otp.js';
 import { leadButtons, leadText, notifyAdmins, SITE } from './_notify.js';
 import { rank, understand } from './_finder.js';
+import { makeImage } from './_image.js';
 
 const LEAD_KEYS = ['kind', 'name', 'phone', 'email', 'topic', 'date', 'time', 'message', 'property', 'via', 'wish', 'homes', 'lang', 'page', 'at'];
 const ID = /^[A-Za-z0-9_-]{1,70}$/;
@@ -118,8 +120,26 @@ async function design(req, res) {
   const homes = rank(PROPERTIES.map((p) => ({ ...p, features: p.features || [] })), w).slice(0, 3).map((x) => x.p.id);
   const style = 'Luxury real estate architectural photography, Tashkent Uzbekistan, golden hour, photorealistic, high detail, no text, no people';
   const seed = crypto.randomInt(0, 1e6);
-  const image = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${prompt}. ${style}`)}?width=1280&height=832&model=flux&nologo=true&seed=${seed}`;
+  const p = Buffer.from(`${prompt}. ${style}`).toString('base64url');
+  const image = `/api/site?a=img&p=${p}&s=${seed}&k=${imgKey(p, seed)}`;
   return reply(res, 200, { image, homes });
+}
+const imgKey = (p, seed) => crypto.createHmac('sha256', process.env.FIREBASE_SERVICE_ACCOUNT || 'oltin').update(`img|${p}|${seed}`).digest('base64url').slice(0, 20);
+
+/** the designer's picture; the same link always gives the same picture, so it is cached for a year */
+async function img(req, res, q) {
+  const p = String(q.get('p') || ''), seed = String(q.get('s') || ''), k = String(q.get('k') || '');
+  if (p.length > 1500 || !/^\d{1,7}$/.test(seed) || k !== imgKey(p, seed)) return reply(res, 403, { error: 'forbidden' });
+  try {
+    const { buf, type } = await makeImage(Buffer.from(p, 'base64url').toString('utf8'), +seed);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', type);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    return res.end(buf);
+  } catch (e) {
+    console.error('designer image', e.message);
+    return reply(res, 502, { error: 'no-image' });
+  }
 }
 
 async function unsub(req, res, q) {
@@ -142,6 +162,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET' && a === 'stats') return await stats(req, res, q);
     if (req.method === 'GET' && a === 'unsub') return await unsub(req, res, q);
+    if (req.method === 'GET' && a === 'img') return await img(req, res, q);
     if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
     if (a === 'lead') return await lead(req, res);
     if (a === 'view') return await view(req, res);
