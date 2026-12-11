@@ -770,6 +770,7 @@ function init() {
   }, { rootMargin: '100% 0px' });
   bObs.observe($('#build'));
   initButtonFx();
+  initTheme();
   initAccount({ toast }).catch((e) => console.warn('accounts unavailable', e));
   route();
   // installable app (works offline once visited)
@@ -782,3 +783,21 @@ initPages({
   state, fmt, toast, rowHTML, renderInfo, openModal, closeModal: () => current && closeModal(), toggleFav, bindTimebar, parallax,
 });
 init();
+
+// ---------- night mode: the moon / sun button in the header, remembered in this browser ----------
+function initTheme() {
+  const btn = document.getElementById('themeBtn');
+  if (!btn) return;
+  const root = document.documentElement;
+  const paint = () => btn.setAttribute('aria-pressed', String(root.dataset.theme === 'night'));
+  paint();
+  btn.addEventListener('click', () => {
+    const night = root.dataset.theme !== 'night';
+    root.classList.add('theme-fade');
+    if (night) root.dataset.theme = 'night';
+    else delete root.dataset.theme;
+    try { localStorage.setItem('oltin.theme', night ? 'night' : 'day'); } catch {}
+    paint();
+    setTimeout(() => root.classList.remove('theme-fade'), 500);
+  });
+}
