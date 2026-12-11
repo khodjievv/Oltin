@@ -30,6 +30,7 @@ const SITE = () => env('SITE_URL', 'https://oltin-rose.vercel.app').replace(/\/$
 const AIS = () =>
   [
     { name: 'gemini', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_MODEL', 'gemini-flash-latest') },
+    { name: 'gemini-lite', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest') },
     { name: 'groq', key: env('GROQ_API_KEY'), url: 'https://api.groq.com/openai/v1/chat/completions', model: env('GROQ_MODEL', 'openai/gpt-oss-120b') },
     { name: 'openai', key: env('OPENAI_API_KEY'), url: 'https://api.openai.com/v1/chat/completions', model: env('OPENAI_MODEL', 'gpt-4o-mini') },
   ].filter((a) => a.key);
@@ -40,7 +41,7 @@ const MAX_CARDS = 4; // homes shown at once
 // ---------------------------------------------------------------- texts the bot says without the AI
 const T = {
   en: {
-    start: 'Hi! I’m the Oltin assistant 🏡\nTell me about your dream home: type, area, budget, bedrooms, anything you want (a pool, mountain views…). I’ll find the best matches.',
+    start: 'Hi! I’m the Oltin assistant 🏡\nTell me about your dream home: type, area, budget, bedrooms, anything you want (a pool, mountain views…). I’ll find the best matches.\nI can also draw your dream home: try /draw 🎨',
     open: 'Open on the site', want: 'Book a viewing',
     askPhone: 'Great choice! Tap the button below to share your phone number, or just type it, and our agent will call you.',
     share: '📱 Share my phone number',
@@ -48,10 +49,13 @@ const T = {
     reset: 'Done, let’s start over. What kind of home are you looking for?',
     error: 'Sorry, something went wrong on my side. Please try again in a minute.',
     voice: 'I can only read text for now. Please type your message 🙂',
+    drawn: '✨ An AI sketch of your idea, not a real listing. Want me to find real homes like this?',
+    drawing: '🎨 Drawing it… about 20 seconds.',
+    drawFail: 'Sorry, the drawing service is busy right now. Try again in a minute.',
     beds: 'bedrooms',
   },
   ru: {
-    start: 'Здравствуйте! Я помощник Oltin 🏡\nРасскажите о доме мечты: тип, район, бюджет, спальни, пожелания (бассейн, вид на горы…). Я подберу лучшие варианты.',
+    start: 'Здравствуйте! Я помощник Oltin 🏡\nРасскажите о доме мечты: тип, район, бюджет, спальни, пожелания (бассейн, вид на горы…). Я подберу лучшие варианты.\nЕщё могу нарисовать дом вашей мечты: /draw 🎨',
     open: 'Открыть на сайте', want: 'Записаться на просмотр',
     askPhone: 'Отличный выбор! Нажмите кнопку ниже, чтобы отправить номер телефона, или просто напишите его, и наш агент вам позвонит.',
     share: '📱 Отправить мой номер',
@@ -59,10 +63,13 @@ const T = {
     reset: 'Готово, начнём сначала. Какой дом вы ищете?',
     error: 'Извините, что-то пошло не так. Попробуйте ещё раз через минуту.',
     voice: 'Пока я понимаю только текст. Напишите, пожалуйста, сообщение 🙂',
+    drawn: '✨ Эскиз вашей идеи от ИИ, это не реальный объект. Подобрать похожие настоящие дома?',
+    drawing: '🎨 Рисую… примерно 20 секунд.',
+    drawFail: 'Извините, сервис рисования сейчас занят. Попробуйте через минуту.',
     beds: 'спален',
   },
   uz: {
-    start: 'Assalomu alaykum! Men Oltin yordamchisiman 🏡\nOrzuingizdagi uy haqida yozing: turi, hudud, byudjet, xonalar soni, istaklaringiz (basseyn, tog‘ manzarasi…). Men eng mosini topib beraman.',
+    start: 'Assalomu alaykum! Men Oltin yordamchisiman 🏡\nOrzuingizdagi uy haqida yozing: turi, hudud, byudjet, xonalar soni, istaklaringiz (basseyn, tog‘ manzarasi…). Men eng mosini topib beraman.\nOrzuingizdagi uyni chizib ham beraman: /draw 🎨',
     open: 'Saytda ochish', want: 'Ko‘rishga yozilish',
     askPhone: 'Ajoyib tanlov! Telefon raqamingizni yuborish uchun pastdagi tugmani bosing yoki raqamni yozing, agentimiz sizga qo‘ng‘iroq qiladi.',
     share: '📱 Raqamimni yuborish',
@@ -70,6 +77,9 @@ const T = {
     reset: 'Tayyor, boshidan boshlaymiz. Qanday uy qidiryapsiz?',
     error: 'Kechirasiz, xatolik yuz berdi. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
     voice: 'Hozircha faqat matnni tushunaman. Iltimos, xabarni yozing 🙂',
+    drawn: '✨ G‘oyangizning sun’iy intellekt chizgan eskizi, haqiqiy e’lon emas. Shunga o‘xshash haqiqiy uylarni topib beraymi?',
+    drawing: '🎨 Chizyapman… taxminan 20 soniya.',
+    drawFail: 'Kechirasiz, rasm chizish xizmati hozir band. Bir daqiqadan so‘ng urinib ko‘ring.',
     beds: 'xona',
   },
 };
@@ -78,7 +88,7 @@ const langOf = (code) => (/^ru|^be|^uk|^kk/.test(code || '') ? 'ru' : /^uz/.test
 function detect(text, fallback) {
   if (/[қғҳў]/i.test(text)) return 'uz';
   if (/[а-яё]/i.test(text)) return 'ru';
-  if (/\b(salom|assalomu|uy|uyi|kerak|qancha|xona|xonali|narx|narxi|bormi|menga|rahmat|qidiryapman|yaxshi|ha|yo'q|yo‘q|gacha)\b|[og][ʻ‘’'`]/i.test(text)) return 'uz';
+  if (/\b(salom|assalomu|uy|uyi|kerak|qancha|xona|xonali|narx|narxi|bormi|menga|rahmat|qidiryapman|yaxshi|ha|yo'q|yo‘q|gacha|etaj|etajli|etajlik|kvartira|hovli|uchun|rasm|chizib|kerakmi)\b|[og][ʻ‘’'`]/i.test(text)) return 'uz';
   if (/[a-z]/i.test(text)) return /\b(the|i|want|looking|need|house|home|villa|price|hello|hi)\b/i.test(text) ? 'en' : fallback;
   return fallback;
 }
@@ -173,6 +183,41 @@ async function showHome(chat, h, lang) {
   if (!r.ok) await tg('sendMessage', { chat_id: chat, text: caption, parse_mode: 'HTML', reply_markup, disable_web_page_preview: true });
 }
 
+// ---------------------------------------------------------------- pictures (free: Pollinations; POLLINATIONS_KEY optional for no watermark and higher limits)
+async function draw(chat, lang, prompt) {
+  const t = T[lang];
+  await tg('sendChatAction', { chat_id: chat, action: 'upload_photo' });
+  const full = `${prompt.slice(0, 600)}. Luxury real estate architectural photography, Tashkent Uzbekistan, golden hour, photorealistic, high detail, no text`;
+  const seed = Math.floor(Math.random() * 1e6);
+  const key = env('POLLINATIONS_KEY');
+  const url = key
+    ? `https://gen.pollinations.ai/image/${encodeURIComponent(full)}?width=1280&height=832&model=flux&nologo=true&seed=${seed}`
+    : `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=1280&height=832&model=flux&nologo=true&seed=${seed}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch(url, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal: AbortSignal.timeout(40_000) });
+      const type = r.headers.get('content-type') || '';
+      if (!r.ok || !type.startsWith('image/')) throw new Error(`image ${r.status} ${type}`);
+      const img = Buffer.from(await r.arrayBuffer());
+      if (img.length < 5000) throw new Error('image too small');
+      const form = new FormData();
+      form.append('chat_id', String(chat));
+      form.append('caption', t.drawn);
+      form.append('photo', new Blob([img], { type }), 'dream-home.jpg');
+      const up = await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendPhoto`, { method: 'POST', body: form });
+      const j = await up.json().catch(() => ({}));
+      if (!j.ok) throw new Error('telegram upload ' + (j.description || up.status));
+      return true;
+    } catch (e) {
+      console.error('draw', attempt, e.message);
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 4000)); // the free tier allows one picture every few seconds
+    }
+  }
+  await say(chat, t.drawFail);
+  return false;
+}
+const DRAW_WORDS = /\b(draw|picture|image|imagine|visuali[sz]e|sketch)\b|нарису|рисун|картин|изображ|покажи как выглядит|rasm|surat|chiz|tasavvur/i;
+
 // ---------------------------------------------------------------- chat memory (Firestore "tg_chats", or this instance's memory)
 const mem = new Map();
 const store = () => (process.env.FIREBASE_SERVICE_ACCOUNT ? admin().db.collection('tg_chats') : null);
@@ -247,6 +292,18 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'draw_picture',
+      description: 'Generate and send an AI picture, e.g. of the client’s dream home or an interior idea. Use when the client asks for a picture/drawing/visualization, or to illustrate a dream home that is not in the catalogue.',
+      parameters: {
+        type: 'object',
+        properties: { prompt: { type: 'string', description: 'A detailed English description of the image: style, materials, setting, view, time of day' } },
+        required: ['prompt'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'ask_phone',
       description: 'Show the client a button to share their phone number. Use when they want a viewing, a call, or to talk to an agent, and you do not have their phone yet.',
       parameters: { type: 'object', properties: { home_id: { type: 'string', description: 'The home they are interested in, if any' } } },
@@ -284,6 +341,7 @@ Rules:
 - If nothing fits exactly, say so honestly and show the closest options. If the request is vague, ask one question (type, budget, area or bedrooms), but if you can already suggest something, do.
 - Don't show the same homes again unless asked; the client has already seen: ${(s.seen || []).join(', ') || 'nothing yet'}.
 - When the client wants a viewing, a call, a price negotiation, a mortgage, or to talk to a person: if you have no phone number, call ask_phone. Once you have their phone, call send_to_agent (with what you know) and tell them an agent will contact them soon.
+- You can draw pictures with draw_picture (e.g. "draw my dream house", "rasm chizib ber", "нарисуй"). Say in one short sentence that it is an AI idea, not a real listing, and offer to find real homes like it.
 - You cannot book exact times yourself: the agent confirms. Do not promise discounts.
 - Only talk about real estate and Oltin; politely steer other topics back.
 ${s.contact ? `- The client's phone number: ${s.contact.phone}${s.contact.name ? `, name: ${s.contact.name}` : ''}.` : ''}
@@ -313,7 +371,8 @@ async function ai(messages) {
       return j.choices[0].message;
     } catch (e) {
       console.error('ai', a.name, e.message);
-      down.set(a.name, Date.now() + (/429|quota|rate/i.test(e.message) ? 10 : 2) * 60_000);
+      // over the daily/minute limit: rest a while; just busy (503) or slow: try it again soon
+      down.set(a.name, Date.now() + (/429|quota|rate|exhausted/i.test(e.message) ? 5 * 60_000 : 20_000));
       last = e;
     }
   }
@@ -350,6 +409,9 @@ async function converse(chat, from, s, userText) {
         shown.push(...ids);
         s.seen = [...new Set([...(s.seen || []), ...ids])].slice(-30);
         result = ids.length ? `shown: ${ids.join(', ')}` : 'no valid ids; use ids from the catalogue';
+      } else if (c.function.name === 'draw_picture') {
+        const ok = await draw(chat, s.lang, String(args.prompt || userText));
+        result = ok ? 'picture sent to the client' : 'the drawing service failed; the client was told to try again later';
       } else if (c.function.name === 'ask_phone') {
         if (args.home_id && byId.has(args.home_id)) s.want = args.home_id;
         asked = true;
@@ -416,6 +478,11 @@ async function offline(chat, from, s, text) {
   }
   if (!learned) {
     const t = text.toLowerCase();
+    if (DRAW_WORDS.test(t)) {
+      await say(chat, T[s.lang].drawing);
+      await draw(chat, s.lang, text);
+      return note('[drew a picture]');
+    }
     if (/call|agent|manager|viewing|visit|позвон|звон|агент|менеджер|просмотр|qo.?ng.?iroq|bog.?lan|ko.?rish/i.test(t)) return say(chat, f.agent, phoneKeyboard(s.lang)), note(f.agent);
     if (/\b(more|other|others|else|next)\b|ещё|еще|друг|дальше|boshqa|yana/i.test(t)) {
       const r = rank(homes, s.find).map((x) => x.p).filter((h) => !(s.seen || []).includes(h.id)).slice(0, 3);
@@ -426,6 +493,11 @@ async function offline(chat, from, s, text) {
     const named = homes.find((h) => t.includes(h.title.toLowerCase()));
     if (named) return show([named], '🏡');
     return say(chat, f.huh), note(f.huh);
+  }
+  if (DRAW_WORDS.test(text)) {
+    await say(chat, T[s.lang].drawing);
+    await draw(chat, s.lang, text);
+    return note('[drew a picture]');
   }
   const r = rank(homes, s.find);
   const good = r.filter((x) => x.score > 2);
@@ -485,6 +557,12 @@ async function handle(update) {
   if (/^\/(reset|new|restart)\b/.test(text)) {
     await say(chat, T[s.lang].reset);
     return save(chat, { history: [], lang: s.lang, contact: s.contact });
+  }
+  if (/^\/draw\b/.test(text)) {
+    const idea = text.replace(/^\/draw\S*\s*/, '') || 'a modern luxury villa with a pool and mountain views';
+    await say(chat, T[s.lang].drawing);
+    await draw(chat, s.lang, idea);
+    return save(chat, s);
   }
   if (/^\/(lang|language)\b/.test(text)) {
     await tg('sendMessage', {
@@ -550,9 +628,9 @@ export default async function handler(req, res) {
     const url = `https://${host}/api/telegram`;
     const hook = await tg('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
     const cmds = {
-      en: [['start', 'Start'], ['reset', 'Start a new search'], ['lang', 'Change language']],
-      ru: [['start', 'Начать'], ['reset', 'Новый поиск'], ['lang', 'Сменить язык']],
-      uz: [['start', 'Boshlash'], ['reset', 'Yangi qidiruv'], ['lang', 'Tilni o‘zgartirish']],
+      en: [['start', 'Start'], ['draw', 'Draw my dream home'], ['reset', 'Start a new search'], ['lang', 'Change language']],
+      ru: [['start', 'Начать'], ['draw', 'Нарисовать дом мечты'], ['reset', 'Новый поиск'], ['lang', 'Сменить язык']],
+      uz: [['start', 'Boshlash'], ['draw', 'Orzuimdagi uyni chizish'], ['reset', 'Yangi qidiruv'], ['lang', 'Tilni o‘zgartirish']],
     };
     for (const [lang, list] of Object.entries(cmds)) {
       const commands = list.map(([command, description]) => ({ command, description }));
