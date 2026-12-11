@@ -18,7 +18,9 @@ export const fail = (status, error, extra) => Object.assign(new Error(error), { 
 const PROVIDER_ENV = [['click', 'Click', 'TELEGRAM_PAYMENT_TOKEN_CLICK'], ['payme', 'Payme', 'TELEGRAM_PAYMENT_TOKEN_PAYME'], ['card', '💳 Card', 'TELEGRAM_PAYMENT_TOKEN']];
 export const isTestToken = (t) => String(t).includes(':TEST:');
 export const providers = () =>
-  PROVIDER_ENV.map(([key, name, env]) => ({ key, name, token: (process.env[env] || '').trim() })).filter((p) => p.token).map((p) => ({ ...p, test: isTestToken(p.token) }));
+  PROVIDER_ENV.map(([key, name, env]) => ({ key, name, token: (process.env[env] || '').trim() }))
+    .filter((p) => /^\d+:(TEST|LIVE):\S+$/.test(p.token)) // a real provider token; "off" or anything else switches it off
+    .map((p) => ({ ...p, test: isTestToken(p.token) }));
 export const provider = (key) => providers().find((p) => p.key === key) || null;
 export const payToken = () => providers()[0]?.token || '';
 export const livePayments = () => providers().some((p) => !p.test);
