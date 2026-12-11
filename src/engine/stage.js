@@ -558,7 +558,7 @@ export class Stage {
     // narrow / portrait screens: keep the horizontal framing of a 16:10 screen so the house still fits
     this.baseFov ??= this.camera.fov;
     const ref = 1.6;
-    this.camera.fov = aspect >= ref ? this.baseFov : Math.min(75, (2 * Math.atan((Math.tan((this.baseFov * Math.PI) / 360) * ref) / aspect) * 180) / Math.PI);
+    this.camera.fov = aspect >= ref ? this.baseFov : Math.min(this.fovCap || 75, (2 * Math.atan((Math.tan((this.baseFov * Math.PI) / 360) * ref) / aspect) * 180) / Math.PI);
     if (this.opts.shiftX && aspect > 1) this.camera.setViewOffset(w, h, -w * this.opts.shiftX, 0, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();

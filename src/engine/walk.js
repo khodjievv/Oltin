@@ -144,6 +144,11 @@ export class Walk {
     const S = this.stage;
     if (S.controls) S.controls.enabled = false;
     this.cam.rotation.order = 'YXZ';
+    // a wide lens for rooms: about half the zoom of the outside view, wider still on tall phone screens
+    this._fov = [S.baseFov ?? this.cam.fov, S.fovCap];
+    S.baseFov = 66;
+    S.fovCap = 100;
+    S.resize?.();
     this.cam.near = 0.05;
     this.cam.far = 2500;
     this.cam.updateProjectionMatrix();
@@ -201,6 +206,11 @@ export class Walk {
     this.fly = null;
     if (this.stage.controls) this.stage.controls.enabled = true;
     this.cam.rotation.order = 'XYZ';
+    if (this._fov) {
+      [this.stage.baseFov, this.stage.fovCap] = this._fov;
+      this._fov = null;
+      this.stage.resize?.();
+    }
     this.F.levels.forEach((L) => L.ceil.forEach((c) => (c.visible = false)));
     this._labels(false);
     this.hud.hidden = true;

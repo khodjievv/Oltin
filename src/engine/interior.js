@@ -32,6 +32,8 @@ function IM() {
     door: new THREE.MeshStandardMaterial({ color: '#4a3324', roughness: 0.5 }),
     glass: new THREE.MeshPhysicalMaterial({ color: '#dfe9ec', roughness: 0.04, transparent: true, opacity: 0.2, envMapIntensity: 1.4, depthWrite: false }),
     stair: new THREE.MeshStandardMaterial({ color: '#efe9df', roughness: 0.4 }),
+    panel: new THREE.MeshStandardMaterial({ color: '#d9ccb4', roughness: 0.75 }),
+    skirting: new THREE.MeshStandardMaterial({ color: '#f7f3ec', roughness: 0.5 }),
   };
   return _IM;
 }
@@ -90,6 +92,7 @@ export function buildFloors(p, o = {}) {
     const n = {};
     const labels = [], ceil = [], floors = [], walls = [], info = [];
     const downs = [];
+    const doorways = [];
     // slab under the level (no shadow, so daylight still reaches the rooms below)
     bx(lg, W + 0.3, 0.3, D + 0.3, M.wall, 0, y - 0.3, 0).castShadow = false;
     for (const r of cells) {
@@ -108,10 +111,18 @@ export function buildFloors(p, o = {}) {
           const m = (a + b) / 2, L = b - a;
           const px = along ? Math.min(x0, x1) + m : x0, pz = along ? z0 : Math.min(z0, z1) + m;
           bx(lg, along ? L : T, h - 0.05, along ? T : L, M.wall, px, y, pz);
+          if (full && L > 0.3) {
+            // the lower third in the home's panel colour, a rail on top and a skirting board at the floor
+            const pn = bx(lg, along ? L : T + 0.02, 0.92, along ? T + 0.02 : L, I.panel, px, y, pz);
+            pn.castShadow = false;
+            (bx(lg, along ? L : T + 0.05, 0.05, along ? T + 0.05 : L, I.crown, px, y + 0.92, pz).castShadow = false);
+            (bx(lg, along ? L : T + 0.04, 0.12, along ? T + 0.04 : L, I.skirting, px, y, pz).castShadow = false);
+          }
           walls.push(along ? [px - L / 2, pz, px + L / 2, pz] : [px, pz - L / 2, px, pz + L / 2]);
         }
         if (dw) {
           const m = len / 2;
+          doorways.push({ along, at: along ? z0 : x0, c: along ? Math.min(x0, x1) + m : Math.min(z0, z1) + m, w: dw });
           const px = along ? Math.min(x0, x1) + m : x0, pz = along ? z0 : Math.min(z0, z1) + m;
           bx(lg, along ? dw : T, h - 2.3, along ? T : dw, M.wall, px, y + 2.3, pz); // lintel
           bx(lg, along ? dw + 0.16 : T + 0.04, 0.08, along ? T + 0.04 : dw + 0.16, M.walnut, px, y + 2.22, pz); // door head
@@ -161,6 +172,7 @@ export function buildFloors(p, o = {}) {
         }
       }
     }
+    if (full) hangArt(lg, info, doorways, W, D, y, T, l + (p.id || '').length);
     if (downs.length) {
       const dg = new THREE.CylinderGeometry(0.07, 0.07, 0.02, 14);
       const im = new THREE.InstancedMesh(dg, I.down, downs.length);
@@ -301,6 +313,7 @@ function applyTheme(group, th) {
         [M.rugB, rugMat(th.rug[1], th.rug[0], th.rug[2])],
         [M.curtain, tint(M.curtain, th.curtain)],
         [IM().crown, Object.assign(tint(IM().crown, th.trim), { metalness: 0.75, roughness: 0.32 })],
+        [IM().panel, tint(IM().panel, '#' + new THREE.Color(th.wall).lerp(new THREE.Color(th.fabric), 0.32).getHexString())],
       ]),
     );
   }
@@ -425,3 +438,116 @@ export function buildInside(p) {
   return g;
 }
 export { fixture };
+
+// ---------- framed art: modern abstract pieces (arches, suns, line drawings, colour fields) ----------
+const ART_PALETTES = [
+  ['#ece2d0', '#c2774f', '#2f4a3e', '#d9b56c'],
+  ['#f1ebe2', '#1f4e55', '#e0a96d', '#9caf94'],
+  ['#efe6d8', '#6b3d57', '#c9a46a', '#d8c3b8'],
+  ['#e8e2d6', '#22324d', '#b8643f', '#efe9df'],
+  ['#ede3d1', '#7e8a5c', '#a8643a', '#3b3a38'],
+  ['#f3ede4', '#8a6a4a', '#c48a5a', '#4a2c3f'],
+  ['#e9eef0', '#3f6d8a', '#d6b38a', '#1d2a22'],
+];
+const _art = new Map();
+function artMat(seed) {
+  const key = seed % 28;
+  if (_art.has(key)) return _art.get(key);
+  let r = (key + 1) * 9301;
+  const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+  const P = ART_PALETTES[key % ART_PALETTES.length], style = Math.floor(key / ART_PALETTES.length) % 4;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 320;
+  const g = c.getContext('2d');
+  g.fillStyle = P[0];
+  g.fillRect(0, 0, 256, 320);
+  if (style === 0) {
+    // an arch with a sun
+    g.fillStyle = P[1];
+    g.beginPath();
+    g.moveTo(58, 300);
+    g.lineTo(58, 150);
+    g.arc(128, 150, 70, Math.PI, 0);
+    g.lineTo(198, 300);
+    g.fill();
+    g.fillStyle = P[3];
+    g.beginPath();
+    g.arc(128 + (rnd() - 0.5) * 60, 96, 30, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = P[2];
+    g.fillRect(0, 262, 256, 58);
+  } else if (style === 1) {
+    // stacked soft shapes
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = P[1 + (i % 3)];
+      g.beginPath();
+      g.ellipse(70 + rnd() * 116, 60 + i * 64, 40 + rnd() * 34, 26 + rnd() * 16, rnd() * 0.6, 0, Math.PI * 2);
+      g.fill();
+    }
+  } else if (style === 2) {
+    // a one-line drawing over a colour block
+    g.fillStyle = P[3];
+    g.fillRect(40, 60, 150, 190);
+    g.strokeStyle = P[2];
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(30, 230);
+    for (let i = 0; i < 6; i++) g.bezierCurveTo(30 + rnd() * 200, 40 + rnd() * 240, 30 + rnd() * 200, 40 + rnd() * 240, 40 + rnd() * 180, 60 + rnd() * 200);
+    g.stroke();
+  } else {
+    // colour fields
+    const cuts = [0, 110 + rnd() * 40, 230 + rnd() * 30, 320];
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = P[1 + i];
+      g.fillRect(24, cuts[i] + 14, 208, cuts[i + 1] - cuts[i] - 22);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  _art.set(key, m);
+  return m;
+}
+const FRAMES = ['#1c1c1e', '#c9a46a', '#b98d64', '#f4f0e8'];
+const _frames = FRAMES.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: c === '#c9a46a' ? 0.35 : 0.6, metalness: c === '#c9a46a' ? 0.8 : 0 }));
+const NO_ART = new Set(['kitchen', 'bath', 'wc', 'spa', 'dressing', 'cinema', 'terrace']);
+/** framed art on the inside walls of each room (never over a doorway or on the window walls) */
+function hangArt(lg, rooms, doorways, W, D, y, T, seed) {
+  let k = seed * 7;
+  const clear = (along, at, c, half) => !doorways.some((d) => d.along === along && Math.abs(d.at - at) < 0.05 && Math.abs(d.c - c) < d.w / 2 + half + 0.25);
+  for (const r of rooms) {
+    if (NO_ART.has(r.k)) continue;
+    const edges = [];
+    // [along x?, wall line, from, to, facing (+1 = art faces +x / +z)]
+    if (r.z0 > -D / 2 + 0.05) edges.push([true, r.z0, r.x0, r.x1, 1]);
+    if (r.z1 < D / 2 - 0.05) edges.push([true, r.z1, r.x0, r.x1, -1]);
+    if (r.x0 > -W / 2 + 0.05) edges.push([false, r.x0, r.z0, r.z1, 1]);
+    if (r.x1 < W / 2 - 0.05) edges.push([false, r.x1, r.z0, r.z1, -1]);
+    let hung = 0;
+    for (const [along, at, a, b, face] of edges.sort((p, q) => q[3] - q[2] - (p[3] - p[2]))) {
+      if (hung >= 2 || b - a < 2.6) continue;
+      const big = b - a > 4.2;
+      const aw = big ? 1.05 : 0.75, ah = big ? 1.3 : 0.95;
+      // near one end of the wall, so beds, sofas and TVs in the middle stay clear
+      const side = (k++ % 2) * 2 - 1;
+      const c = (a + b) / 2 + side * ((b - a) / 2 - 0.45 - aw / 2);
+      if (!clear(along, at, c, aw / 2)) continue;
+      const art = new THREE.Group();
+      const fr = _frames[k % _frames.length];
+      bx(art, aw, ah, 0.04, fr, 0, 0, 0);
+      const cv = new THREE.Mesh(new THREE.PlaneGeometry(aw - 0.1, ah - 0.1), artMat(k * 3 + seed));
+      cv.position.set(0, ah / 2, 0.021);
+      art.add(cv);
+      const off = T / 2 + 0.035;
+      if (along) art.position.set(c, y + 1.4, at + face * off);
+      else art.position.set(at + face * off, y + 1.4, c);
+      art.rotation.y = along ? (face > 0 ? 0 : Math.PI) : face > 0 ? Math.PI / 2 : -Math.PI / 2;
+      art.traverse((o) => (o.castShadow = false));
+      lg.add(art);
+      hung++;
+    }
+  }
+}
