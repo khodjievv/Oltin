@@ -1386,3 +1386,12 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .topup-custom .price-in { border: 1px solid var(--line); border-radius: 4px; background: #fff; }
 .topup-custom input { width: 180px; min-height: 46px; padding: 0 12px; border: 0; background: transparent; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .topup-custom .price-in b { display: grid; place-items: center; padding: 0 12px; border-left: 1px solid var(--line); font-size: 13px; color: var(--ink); }
+
+/* ---------- phones: lighter effects so scrolling stays smooth ---------- */
+@media (max-width: 760px), (pointer: coarse) {
+  .stack > .hero { border-radius: 0; will-change: auto; }
+  .hdr.solid, body.plain .hdr { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(245, 241, 235, 0.98); }
+  @keyframes lift-in { from { transform: translateY(60px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  .life-hero img { animation: none; }
+  .btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: none; }
+}

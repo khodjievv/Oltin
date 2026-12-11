@@ -212,7 +212,8 @@ export function initBuild(section) {
       steps.forEach((s, i) => s.classList.toggle('on', i === cur));
     }
   };
-  addEventListener('scroll', () => requestAnimationFrame(draw), { passive: true });
+  let raf = 0;
+  addEventListener('scroll', () => raf || (raf = requestAnimationFrame(() => ((raf = 0), draw()))), { passive: true });
   addEventListener('resize', draw);
   draw();
 }

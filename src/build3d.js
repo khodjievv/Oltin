@@ -22,8 +22,9 @@ export function initBuild3D(section, host) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&]motion\b/.test(location.search);
   const canvas = document.createElement('canvas');
   canvas.className = 'build-3d';
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  const maxDpr = Math.min(devicePixelRatio || 1, 1.5);
+  const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
+  const maxDpr = Math.min(devicePixelRatio || 1, phone ? 1.1 : 1.5);
   let dpr = maxDpr;
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;
@@ -908,8 +909,8 @@ export function initBuild3D(section, host) {
     p = p < 0 || calm ? target : Math.abs(target - p) < 0.00005 ? target : p + (target - p) * (1 - Math.exp(-dt * 7));
     // a slow computer gets a slightly softer picture instead of a stutter
     slow = slow * 0.95 + (dt > 0.024 ? 0.05 : 0);
-    if (slow > 0.6 && dpr > 0.8) {
-      dpr = Math.max(0.8, dpr - 0.2);
+    if (slow > 0.6 && dpr > 0.7) {
+      dpr = Math.max(0.7, dpr - 0.2);
       renderer.setPixelRatio(dpr);
       w = 0;
       size();

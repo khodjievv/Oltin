@@ -8,6 +8,8 @@ import { runIntro, buildSVG, initBuild, slotPicker, sendRequest } from './extras
 import { t, tl, tDistrict, tArea, homes, fromPrice, applyStatic, setLang, onLangChange, getLang } from './i18n.js';
 import { initAccount, onLangAccount } from './account.js';
 import { initButtonFx } from './fx-buttons.js';
+// phones and tablets get lighter scroll effects
+const PHONE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 
 // the 3D engine (three.js + scanned assets) is only downloaded when someone opens a 3D tour
 let engine;
@@ -219,7 +221,10 @@ function renderPrices() {
 // subtle parallax on listing photos
 function parallax() {
   const rows = $$('.row');
-  const run = () => {
+  if (PHONE) return; // phones: no photo parallax, scrolling stays smooth
+  let raf = 0;
+  const work = () => {
+    raf = 0;
     const vh = innerHeight;
     for (const r of rows) {
       const b = r.getBoundingClientRect();
@@ -228,8 +233,9 @@ function parallax() {
       r.querySelector('.ph').style.translate = `0 ${(-k * 5).toFixed(2)}%`;
     }
   };
+  const run = () => raf || (raf = requestAnimationFrame(work));
   parallax.run = run;
-  run();
+  work();
 }
 addEventListener('scroll', () => parallax.run?.(), { passive: true });
 
@@ -710,7 +716,8 @@ function initChrome() {
     const k = Math.min(1, Math.max(0, (scrollY - heroHold()) / innerHeight));
     const e = 1 - (1 - k) ** 2;
     top.style.setProperty('--recede', e.toFixed(4));
-    hero && (hero.covered = k >= 0.999);
+    // phones: the moving night sky pauses as soon as you scroll on, so the page moves smoothly
+    hero && (hero.covered = PHONE ? k > 0.03 : k >= 0.999);
   };
   addEventListener('scroll', () => raf || (raf = requestAnimationFrame(recede)), { passive: true });
   recede();
