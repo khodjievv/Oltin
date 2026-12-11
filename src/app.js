@@ -160,11 +160,18 @@ async function open3D(id) {
   document.body.style.overflow = 'hidden';
   TG?.BackButton?.show();
   $('#v3load').classList.remove('done');
-  const E = await loadEngine();
-  if (current !== p) return;
-  if (!stage) {
-    stage = new E.Stage($('#v3c'), { mode: 'orbit', tod: 0.3, auto: true, sunAzimuth: 2.6, maxPixelRatio: 1.25 });
-    stage.onTOD = showTime;
+  let E;
+  try {
+    E = await loadEngine();
+    if (current !== p) return;
+    if (!stage) {
+      stage = new E.Stage($('#v3c'), { mode: 'orbit', tod: 0.3, auto: true, sunAzimuth: 2.6, maxPixelRatio: 1.25 });
+      stage.onTOD = showTime;
+      $('#v3c').addEventListener('webglcontextlost', (e) => (e.preventDefault(), fail()));
+    }
+  } catch (e) {
+    console.error(e);
+    return fail();
   }
   stage.resize();
   stage.setModel(model(E, p));
@@ -174,7 +181,13 @@ async function open3D(id) {
   showTime(stage.tod);
   stage.ready.then(() => setTimeout(() => current === p && $('#v3load').classList.add('done'), 250));
 }
+function fail() {
+  $('#v3loadT').textContent = { en: 'Your phone could not open the 3D model. Try again or close other apps.', ru: 'Телефону не хватило ресурсов для 3D. Попробуйте ещё раз или закройте другие приложения.', uz: 'Telefon 3D modelni ocha olmadi. Qayta urinib ko‘ring yoki boshqa ilovalarni yoping.' }[lang];
+  $('#v3load').querySelector('i').style.display = 'none';
+}
 function close3D() {
+  $('#v3load').querySelector('i').style.display = '';
+  $('#v3loadT').textContent = L.loading;
   v3.hidden = true;
   current = null;
   document.body.style.overflow = '';

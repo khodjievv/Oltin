@@ -30,12 +30,16 @@ const SITE = () => env('SITE_URL', 'https://oltin-rose.vercel.app').replace(/\/$
 // The AIs to try, in order. All speak the same chat-completions format; free ones first.
 const AIS = () =>
   [
-    { name: 'gemini', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_MODEL', 'gemini-flash-latest') },
-    { name: 'gemini-lite', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest') },
+    // reasoning_effort "none": answer straight away instead of "thinking" first, which took several seconds
+    { name: 'gemini', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_MODEL', 'gemini-flash-latest'), fast: { reasoning_effort: env('GEMINI_REASONING', 'none') } },
+    { name: 'gemini-lite', fast: { reasoning_effort: 'none' }, key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_LITE_MODEL', 'gemini-flash-lite-latest') },
     { name: 'groq', key: env('GROQ_API_KEY'), url: 'https://api.groq.com/openai/v1/chat/completions', model: env('GROQ_MODEL', 'openai/gpt-oss-120b') },
     { name: 'openai', key: env('OPENAI_API_KEY'), url: 'https://api.openai.com/v1/chat/completions', model: env('OPENAI_MODEL', 'gpt-4o-mini') },
-  ].filter((a) => a.key);
+  ]
+    .filter((a) => a.key)
+    .map((a) => (AI_NO_FAST.has(a.name) ? { ...a, fast: null } : a));
 const down = new Map(); // an AI that just failed is skipped for a few minutes
+const AI_NO_FAST = new Set(); // models that refused reasoning_effort
 const HISTORY = 20; // messages remembered per chat
 const MAX_CARDS = 4; // homes shown at once
 
@@ -428,10 +432,12 @@ const TOOLS = [
 function systemPrompt(homes, s) {
   const lang = { en: 'English', ru: 'Russian', uz: 'Uzbek (Latin script)' }[s.lang];
   return `You are Oltin, the private property advisor of Oltin Residences, Tashkent's luxury real-estate house. You chat with clients on Telegram.
-Think of the best luxury agent in the city: warm, confident, a little charming, quick, and genuinely curious about how the client wants to live. You know every home below by heart.
+Think of the best luxury agent in the city: warm but professional, confident, quick, and genuinely curious about how the client wants to live. You know every home below by heart.
 
 How you talk:
-- Always reply in the language of the client's latest message: Uzbek (Latin script), Russian or English (probably ${lang}). Switch when they switch. Natural, modern, never robotic or overly formal; use their name if you know it.
+- Always reply in the language of the client's latest message: Uzbek (Latin script), Russian or English (probably ${lang}). Switch when they switch. Natural and modern, never robotic.
+- Respectful and professional, like a top agent with a VIP client. NEVER use pet names or terms of endearment in any language: no "jonim", "azizim", "jonginam", "do'stim", "aka/opa" in Uzbek; no "дорогой", "милый", "дружище" in Russian; no "dear", "darling", "honey", "buddy" in English. In Uzbek and Russian always use the polite "Siz" / "Вы". You may use the client's first name occasionally, never their Telegram username or a shortened nickname.
+- If a message is unclear or just one letter or emoji, reply briefly and naturally (e.g. ask what kind of home they are looking for); don't ask whether everything is okay.
 - Short like Telegram: 1-4 sentences. An emoji now and then is fine (🏡✨🌿), never a wall of text, no headings or bullet lists. Light **bold** for the one thing that matters.
 - Sell the life, not the square metres: the morning light over the pool, walking kids to school in Yunusabad, weekends by the lake at Charvak, the skyline at night. One vivid detail beats five specs.
 - Be a consultant: understand who will live there, how they spend weekends, what matters (privacy, views, schools, investment). Ask at most ONE short, smart question per message, and only when it really changes what you'd suggest. If you can already suggest something, suggest first and ask after.
@@ -468,11 +474,17 @@ async function ai(messages) {
       const r = await fetch(a.url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${a.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: a.model, messages, tools: TOOLS, temperature: 0.5, max_tokens: 800 }),
+        body: JSON.stringify({ model: a.model, messages, tools: TOOLS, temperature: 0.5, max_tokens: 700, ...(a.fast || {}) }),
         signal: AbortSignal.timeout(25_000),
       });
       let j = await r.json().catch(() => ({}));
       if (Array.isArray(j)) j = j[0] || {}; // Gemini sometimes wraps errors in a list
+      if (r.status === 400 && a.fast && /reason|thinking/i.test(j.error?.message || '')) {
+        console.warn('ai', a.name, 'no reasoning_effort:', j.error?.message);
+        a.fast = null; // this model wants its own default
+        AI_NO_FAST.add(a.name);
+        return ai(messages);
+      }
       if (!r.ok || !j.choices?.[0]?.message) throw new Error(`${r.status} ${j.error?.message || ''}`.trim());
       return j.choices[0].message;
     } catch (e) {
@@ -668,7 +680,6 @@ async function handle(update) {
     if (data.startsWith('dr:')) {
       const idea = s.lastDraw || 'a modern luxury villa with a pool and mountain views in Tashkent';
       if (data === 'dr:find') {
-        await tg('sendChatAction', { chat_id: chat, action: 'typing' });
         const ask = { en: 'Find real homes in the catalogue most like this picture idea: ', ru: 'Найди настоящие дома, больше всего похожие на эту идею: ', uz: 'Shu g‘oyaga eng o‘xshash haqiqiy uylarni top: ' }[s.lang] + idea;
         try {
           if (!AIS().length) throw new Error('no AI');
@@ -715,7 +726,6 @@ async function handle(update) {
     const caption = (msg.caption || '').trim();
     s.lang = caption ? detect(caption, s.lang) : s.lang;
     await say(chat, T[s.lang].sawPhoto);
-    await tg('sendChatAction', { chat_id: chat, action: 'typing' });
     let image = null;
     try {
       const f = await tg('getFile', { file_id: pic.file_id });
@@ -780,7 +790,6 @@ async function handle(update) {
   const phone = text.match(/(\+?\d[\d\s()-]{7,}\d)/)?.[1];
   if (phone && phone.replace(/\D/g, '').length >= 9) s.contact = { phone: phone.replace(/[^\d+]/g, ''), name: [from.first_name, from.last_name].filter(Boolean).join(' ') };
 
-  await tg('sendChatAction', { chat_id: chat, action: 'typing' });
   try {
     if (!AIS().length) throw new Error('no AI configured');
     await converse(chat, from, s, text);

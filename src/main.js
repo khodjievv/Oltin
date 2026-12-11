@@ -458,7 +458,7 @@ function setTab(t) {
       $('#mLoading').classList.remove('done');
       loadEngine().then((E) => {
         if (mStage) return;
-        mStage = new E.Stage($('#modalCanvas'), { mode: 'orbit', tod: 0.3, auto: false, sunAzimuth: 2.6, maxPixelRatio: 1.5 });
+        mStage = new E.Stage($('#modalCanvas'), { mode: 'orbit', tod: 0.3, auto: false, sunAzimuth: 2.6, maxPixelRatio: PHONE ? 1.25 : 1.5 });
         mStage.E = E;
         if (import.meta.env.DEV) window.__mStage = mStage;
         bindTimebar(mStage, $('#mTod'), $('#mClock'), $('#mPhase'));

@@ -118,7 +118,7 @@ export class Stage {
     this.sun = new THREE.DirectionalLight('#ffffff', 0);
     const sh = this.sun.shadow;
     this.sun.castShadow = this.opts.shadows;
-    sh.mapSize.set(2048, 2048);
+    sh.mapSize.setScalar(matchMedia('(pointer: coarse)').matches ? 1024 : 2048); // lighter on phones
     sh.bias = -0.0002;
     sh.normalBias = 0.03;
     sh.radius = 3;
@@ -179,17 +179,23 @@ export class Stage {
   }
 
   async _loadSkies() {
+    // Phones get the 1k skies, loaded one at a time: the four 2k skies (~19 MB, ~130 MB once decoded)
+    // were too much for an iPhone, above all inside Telegram, and the model never appeared.
+    const phone = matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 820;
+    const res = this.opts.skyRes || (phone ? '1k' : '2k');
     // load the starting phase first so something shows quickly, then the rest
     const first = Math.min(3, Math.round(this.tod));
     const order = [first, ...[0, 1, 2, 3].filter((i) => i !== first)];
-    const loads = this.phases.map((p) => loadHDR(p.id, this.opts.skyRes || '2k'));
-    loads.forEach((l) => l.catch(() => {}));
+    // never leave the model hidden behind the loader: show it even if the sky is slow or fails
+    const giveUp = setTimeout(() => this._firstSky(), phone ? 9000 : 15000);
+    let shown = false;
     for (const i of order) {
       const p = this.phases[i];
       try {
-        p.tex = await loads[i];
+        p.tex = await loadHDR(p.id, res).catch((e) => (res !== '2k' ? loadHDR(p.id, '2k') : Promise.reject(e)));
       } catch (e) {
         console.warn('sky failed', p.id, e);
+        if (!shown) this._firstSky();
         continue;
       }
       const u = p.tex.userData;
@@ -201,7 +207,9 @@ export class Stage {
       p.sunDir.multiplyScalar(Math.cos(elev)).setY(Math.sin(elev)).normalize();
       const hl = u.horizon.r * 0.2126 + u.horizon.g * 0.7152 + u.horizon.b * 0.0722;
       p.fog = u.horizon.clone().multiplyScalar((p.sky * 0.75) / Math.max(hl, 1e-4)).lerp(new THREE.Color(p.sky * 0.75, p.sky * 0.75, p.sky * 0.75), 0.4);
-      if (i === first) {
+      if (!shown) {
+        shown = true;
+        clearTimeout(giveUp);
         this.sky.visible = true;
         this._envTod = -1;
         this.applyTOD();
