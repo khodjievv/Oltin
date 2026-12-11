@@ -233,3 +233,19 @@ renderList();
 // opened from a home card in the bot: straight into that home's 3D model
 const start = q.get('home') || TG?.initDataUnsafe?.start_param;
 if (start && PROPERTIES.some((p) => p.id === start)) open3D(start);
+// The 3D model is what people come here for: while they look at the list, quietly fetch the engine
+// and the first sky (1 MB) so the model opens in a few seconds even on a cheap phone. Skipped on
+// "save data" connections; the browser keeps both, so opening 3D later costs nothing extra.
+else if (!navigator.connection?.saveData) {
+  const warm = () => {
+    loadEngine().catch(() => {});
+    for (const href of ['/ph/qwantani_late_afternoon_puresky.json', '/ph/qwantani_late_afternoon_puresky/qwantani_late_afternoon_puresky_1k.hdr']) {
+      const l = document.createElement('link');
+      l.rel = 'prefetch';
+      l.href = href;
+      document.head.append(l);
+    }
+  };
+  const idle = () => (window.requestIdleCallback ? requestIdleCallback(warm, { timeout: 2500 }) : setTimeout(warm, 1200));
+  document.readyState === 'complete' ? idle() : addEventListener('load', idle, { once: true });
+}

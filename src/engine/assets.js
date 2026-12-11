@@ -23,6 +23,13 @@ function files(id) {
   return filesCache.get(id);
 }
 
+// The first sky gives the scene its light, and the model is shown only once it is in. On a slow
+// phone connection it used to share the line with ~9 MB of wall, floor and furniture textures and
+// arrived after 6-9 s. Those now wait for it (at most 3 s), so the model appears much sooner and
+// its textures stream in right after.
+let skyGate = null;
+const afterSky = (x) => (skyGate ? skyGate.then(() => x) : x);
+
 const texLoader = new THREE.TextureLoader();
 texLoader.setCrossOrigin('anonymous');
 const matCache = new Map();
@@ -39,6 +46,7 @@ export function pbrMat(id, { meters = 2, color = '#ffffff', roughness = 1, metal
   m.userData.shared = true;
   matCache.set(key, m);
   files(id)
+    .then(afterSky)
     .then((f) => {
       const pick = (k) => f[k]?.[res]?.jpg?.url || f[k]?.[res]?.png?.url;
       const set = (slot, url, srgb) => {
@@ -66,7 +74,7 @@ export function loadModel(id) {
   if (!modelCache.has(id)) {
     modelCache.set(
       id,
-      files(id).then(
+      files(id).then(afterSky).then(
         (f) =>
           new Promise((resolve, reject) => {
             // the .gltf references its .bin and textures by relative path; map them to the CDN URLs
@@ -106,17 +114,16 @@ const hdrCache = new Map();
 /** Equirectangular HDR sky. Also finds the sun direction (brightest pixel). */
 export function loadHDR(id, res = '2k') {
   if (!hdrCache.has(id)) {
-    hdrCache.set(
-      id,
-      files(id)
-        .then((f) => hdrLoader.loadAsync(f.hdri[res].hdr.url))
-        .then((t) => {
-          t.mapping = THREE.EquirectangularReflectionMapping;
-          t.userData.shared = true;
-          Object.assign(t.userData, analyse(t));
-          return t;
-        }),
-    );
+    const p = files(id)
+      .then((f) => hdrLoader.loadAsync(f.hdri[res].hdr.url))
+      .then((t) => {
+        t.mapping = THREE.EquirectangularReflectionMapping;
+        t.userData.shared = true;
+        Object.assign(t.userData, analyse(t));
+        return t;
+      });
+    hdrCache.set(id, p);
+    skyGate ??= Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   }
   return hdrCache.get(id);
 }
