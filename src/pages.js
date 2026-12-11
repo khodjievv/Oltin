@@ -221,7 +221,7 @@ function ppmHTML(p) {
 /** the price block counts up from $0 and its bars grow, the first time it scrolls into view */
 function animatePPM(root) {
   const box = root.querySelector('.ppm');
-  if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!box) return;
   const els = [...box.querySelectorAll('[data-count]')];
   const show = (e) => els.forEach((el) => (el.textContent = el.hasAttribute('data-money') ? ctx.fmt(Math.round(+el.dataset.count * e)) : String(Math.round(+el.dataset.count * e))));
   box.classList.add('anim');
@@ -313,11 +313,13 @@ const PAGES = {
     },
     bind: (view, id) => {
       const p = byId[id];
-      startScene(view, sceneFor(p));
-      if (FLY_VIDEOS[p.id]) pageVideo($('#sceneHost', view), FLY_VIDEOS[p.id]);
-      ctx.renderInfo(p, $('#pageInfo', view), { page: true });
+      // the page's own parts first, so a slow or failing 3D scene can never leave them dead
       bindFloorPlan();
       animatePPM(view);
+      const safe = (fn) => { try { fn(); } catch (e) { console.warn(e); } };
+      safe(() => startScene(view, sceneFor(p)));
+      if (FLY_VIDEOS[p.id]) safe(() => pageVideo($('#sceneHost', view), FLY_VIDEOS[p.id]));
+      safe(() => ctx.renderInfo(p, $('#pageInfo', view), { page: true }));
       slotPicker($('#slots', view), p.id);
       $('[data-brochure]', view).addEventListener('click', () => openBrochure(p));
       $('[data-jump]', view).addEventListener('click', (e) => (e.preventDefault(), $('#book', view).scrollIntoView({ behavior: 'smooth' })));

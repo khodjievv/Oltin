@@ -7,7 +7,7 @@ import { roomsFor, layout } from '../extras.js';
 import { t } from '../i18n.js';
 import { boxGeo, fixture, plant } from './geo.js';
 import { pbrMat } from './assets.js';
-import { FM, furnishRoom, rugMat } from './furniture.js';
+import { FM, furnishRoom, rugMat, curtains } from './furniture.js';
 
 const WET = new Set(['kitchen', 'bath', 'wc', 'spa']);
 const STONE = new Set(['hall', 'terrace']);
@@ -95,13 +95,34 @@ export function buildFloors(p, o = {}) {
     const doorways = [];
     // slab under the level (no shadow, so daylight still reaches the rooms below)
     bx(lg, W + 0.3, 0.3, D + 0.3, M.wall, 0, y - 0.3, 0).castShadow = false;
+    // every doorway on this level (each partition has one in the middle of the room edge that draws it), and the front door
+    const allDoors = [];
     for (const r of cells) {
       const cx = -W / 2 + r.x + r.w / 2, cz = D / 2 - r.y - r.h / 2;
+      if (r.x + r.w < W - 0.05 && r.h > 2.2) allDoors.push({ v: true, at: cx + r.w / 2, c: cz });
+      if (r.y + r.h < D - 0.05 && r.w > 2.2) allDoors.push({ v: false, at: cz - r.h / 2, c: cx });
+    }
+    if (full && l === 0 && o.door !== false) {
+      const hc = cells.find((r) => r.k === 'hall') || cells[0];
+      allDoors.push({ v: false, at: D / 2, c: Math.max(-W / 2 + 1.2, Math.min(W / 2 - 1.2, -W / 2 + hc.x + hc.w / 2)) });
+    }
+    let seed = 0;
+    for (const c of p.id || 'x') seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    for (const r of cells) {
+      const cx = -W / 2 + r.x + r.w / 2, cz = D / 2 - r.y - r.h / 2;
+      const x0 = cx - r.w / 2, x1 = cx + r.w / 2, z0 = cz - r.h / 2, z1 = cz + r.h / 2;
+      const doorsOn = (v, at, lo, hi) => allDoors.filter((dd) => dd.v === v && Math.abs(dd.at - at) < 0.05 && dd.c > lo && dd.c < hi).map((dd) => dd.c);
+      const sides = {
+        x0: { outer: r.x < 0.05, doors: doorsOn(true, x0, z0, z1) },
+        x1: { outer: r.x + r.w > W - 0.05, doors: doorsOn(true, x1, z0, z1) },
+        z0: { outer: r.y + r.h > D - 0.05, doors: doorsOn(false, z0, x0, x1) },
+        z1: { outer: r.y < 0.05, doors: doorsOn(false, z1, x0, x1) },
+      };
       const fm = WET.has(r.k) ? M.tile : STONE.has(r.k) ? M.stoneFloor : M.oak;
       const f = bx(lg, r.w - 0.02, 0.04, r.h - 0.02, fm, cx, y, cz);
       f.castShadow = false;
       floors.push(f);
-      lg.add(furnishRoom(r.k, cx, y + 0.04, cz, r.w - T, r.h - T, h, fx, { chandeliers: o.chandeliers !== false }));
+      lg.add(furnishRoom(r.k, cx, y + 0.04, cz, r.w - T, r.h - T, h, fx, { chandeliers: o.chandeliers !== false, sides: full ? sides : null, seed: seed + l * 977 }));
       // partitions on the right and back edges, each with a doorway in the middle
       const wall = (x0, z0, x1, z1) => {
         const len = Math.hypot(x1 - x0, z1 - z0), along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
@@ -224,6 +245,15 @@ export function buildFloors(p, o = {}) {
         at(gc, gw, 0.5, y, M.wall);
         at(gc, gw, h - 0.6, y + 0.5, I.glass, 0.04).castShadow = false;
         at(gc, gw, 0.1, y + h - 0.1, M.walnut);
+        if (full) {
+          // curtains (pardalar) on every window, drawn to the sides, on a brass rod
+          const cu = curtains(gw + 0.3, h - 0.08);
+          const inX = along ? 0 : cx < 0 ? 1 : -1, inZ = along ? (cz < 0 ? 1 : -1) : 0;
+          cu.position.set(along ? cx + gc : cx + inX * (T / 2 + 0.01), y, along ? cz + inZ * (T / 2 + 0.01) : cz + gc);
+          cu.rotation.y = along ? (inZ > 0 ? 0 : Math.PI) : inX > 0 ? Math.PI / 2 : -Math.PI / 2;
+          cu.traverse((q) => (q.castShadow = false));
+          lg.add(cu);
+        }
       }
       at(len / 2 - 0.15, 0.3, h, y, M.wall);
       if (di < 0) walls.push(along ? [cx - len / 2, cz, cx + len / 2, cz] : [cx, cz - len / 2, cx, cz + len / 2]);

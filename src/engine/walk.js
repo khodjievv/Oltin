@@ -347,7 +347,7 @@ export class Walk {
       }
       if (!down) return;
       if (Math.abs(e.clientX - down.x) > Math.abs(e.clientY - down.y) * 0.8) {
-        this.yawT = (this.yawT ?? this.yaw) + (e.clientX - down.lx) * 0.0042 * (this.cam.fov / 60);
+        this.yawT = (this.yawT ?? this.yaw) - (e.clientX - down.lx) * 0.0042 * (this.cam.fov / 60);
         this.settle = 0;
       }
       down.lx = e.clientX;

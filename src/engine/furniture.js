@@ -353,7 +353,7 @@ export function dining(n = 6, scheme = null) {
  * everything stands in front of it (z > 0). Width along x: w for the run, plus 1.0 for the fridge on the right.
  * Depth: 0.7 without the island, 2.5 with it, 3.3 with stools.
  */
-export function kitchen(w = 4.2, fx = null, { scheme = 0, island = true, stools = true } = {}) {
+export function kitchen(w = 4.2, fx = null, { scheme = 0, island = true, stools = true, uppers = true } = {}) {
   const M = FM();
   const K = kitchenScheme(scheme);
   const g = new THREE.Group();
@@ -369,7 +369,7 @@ export function kitchen(w = 4.2, fx = null, { scheme = 0, island = true, stools 
     bx(g, 0.16, 0.018, 0.02, K.handle, x, 0.74, 0.65); // handle
   }
   // upper cabinets with glass fronts, lit inside at night
-  const n = Math.max(2, Math.round(w / 0.9)), cw = w / n;
+  const n = uppers ? Math.max(2, Math.round(w / 0.9)) : 0, cw = w / Math.max(1, n);
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + cw * (i + 0.5);
     bx(g, cw - 0.02, 0.8, 0.34, K.upper, x, 1.6, 0.17);
@@ -378,7 +378,7 @@ export function kitchen(w = 4.2, fx = null, { scheme = 0, island = true, stools 
   }
   // cooktop, extractor and a sink with a gooseneck tap on the run
   bx(g, 0.7, 0.012, 0.48, M.black, -w / 4, 0.92, 0.33);
-  bx(g, 0.75, 0.05, 0.36, K.upper, -w / 4, 1.55, 0.2);
+  if (uppers) bx(g, 0.75, 0.05, 0.36, K.upper, -w / 4, 1.55, 0.2);
   bx(g, 0.6, 0.02, 0.42, M.chrome, w / 4, 0.905, 0.33);
   cy(g, 0.015, 0.018, 0.3, K.handle, w / 4, 0.92, 0.12, 10);
   bx(g, 0.02, 0.02, 0.17, K.handle, w / 4, 1.21, 0.2);
@@ -523,28 +523,101 @@ export function terrace() {
   return g;
 }
 
-/**
- * Furnish one rectangular room (centre x/z, size w × d, floor y, ceiling height h).
- * Returns the group; lights go into fx.
- */
-export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, lights = true } = {}) {
+// ---------- furnishing a room: pieces stand against walls, clear of doorways, different in every home ----------
+const PAL = {
+  fabric: ['#7a1f2b', '#2f4f6f', '#5d7148', '#9a3f22', '#c9a46a', '#3f6d56', '#6b3d57', '#b8643f', '#2c6a6f', '#d9c7a8', '#22324d', '#8a9a7b'],
+  duvet: ['#f7f4ee', '#ece4d6', '#e3e9e4', '#efe2d8', '#e7e3ee', '#f1ece2'],
+  wood: ['#5a3e2c', '#b98d64', '#2f2a26', '#8a5a38', '#c9a888', '#6e4a32'],
+};
+const _mc = new Map();
+const matC = (c, rough = 0.85, metal = 0) => {
+  const k = c + rough + metal;
+  if (!_mc.has(k)) _mc.set(k, new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: metal }));
+  return _mc.get(k);
+};
+const rngOf = (seed) => {
+  let s = (seed >>> 0) || 1;
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+};
+const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
+const SOFAS = [['sofa_03', 2.74, 0.92], ['sofa_02', 1.8, 0.82], ['Sofa_01', 1.57, 0.66]];
+const ARMS = [['modern_arm_chair_01', 0.82, 1.0], ['ArmChair_01', 0.84, 0.77], ['GreenChair_01', 0.68, 0.67], ['mid_century_lounge_chair', 1.0, 1.2]];
+const TABLES = [['modern_coffee_table_01', Math.PI / 2], ['modern_coffee_table_02', 0], ['coffee_table_round_01', 0]];
+
+/** a bed against the wall at z = 0, facing +z; three headboard styles, colours from the home */
+function bedSet(r, fx, big) {
+  const M = FM();
+  const g = new THREE.Group();
+  const fab = matC(pick(r, PAL.fabric), 0.9), wood = matC(pick(r, PAL.wood), 0.55), duvet = matC(pick(r, PAL.duvet), 0.95);
+  const style = Math.floor(r() * 3);
+  const bw = big ? 2.0 : 1.7;
+  g.add(place(rug(bw + 1.4, 2.4, pick(r, [M.rugA, M.rugB])), 0, 0, 1.5));
+  bx(g, bw, 0.32, 2.2, style === 1 ? wood : fab, 0, 0.08, 1.22);
+  bx(g, bw - 0.1, 0.26, 2.05, M.linen, 0, 0.4, 1.27);
+  bx(g, bw - 0.08, 0.08, 1.5, duvet, 0, 0.66, 1.57);
+  bx(g, bw, 0.04, 0.5, fab, 0, 0.74, 2.0); // throw
+  for (const x of big ? [-0.48, 0.48] : [-0.4, 0.4]) bx(g, big ? 0.72 : 0.62, 0.16, 0.42, duvet, x, 0.66, 0.45);
+  if (style === 0) bx(g, bw + 0.2, 1.25, 0.12, fab, 0, 0.08, 0.06); // upholstered
+  else if (style === 1) for (let i = 0; i < 9; i++) bx(g, 0.14, 1.15, 0.06, wood, -bw / 2 - 0.05 + (i * (bw + 0.1)) / 8, 0.08, 0.04); // slats
+  else {
+    bx(g, bw + 0.5, 1.55, 0.1, fab, 0, 0.08, 0.05); // tall panel
+    bx(g, bw + 0.6, 0.05, 0.14, M.brass, 0, 1.63, 0.05);
+  }
+  const ns = Math.floor(r() * 3), nx = bw / 2 + 0.45;
+  for (const s of [-1, 1]) {
+    let top = 0.5;
+    if (ns === 0) bx(g, 0.55, 0.5, 0.45, wood, s * nx, 0, 0.26);
+    else {
+      g.add(plant(ns === 1 ? 'ClassicNightstand_01' : 'painted_wooden_nightstand', s * nx, 0.26, 1, 0));
+      top = ns === 1 ? 0.7 : 0.62;
+    }
+    cy(g, 0.05, 0.08, 0.28, M.brass, s * nx, top, 0.26, 10);
+    const sh = cy(g, 0.12, 0.16, 0.2, M.shade, s * nx, top + 0.26, 0.26, 14);
+    sh.castShadow = false;
+  }
+  const bench = r() < 0.5;
+  if (bench) bx(g, bw - 0.3, 0.45, 0.42, fab, 0, 0, 2.6);
+  fx?.push(fixture({ mats: [[M.shade, 1.2]], room: true }));
+  return { g, half: nx + 0.3, depth: bench ? 2.85 : 2.35 };
+}
+/** sofa, chairs, table, lamp and rug facing a TV wall at z = 0 (the seats sit `dist` away from it) */
+function seating(r, dist, wide) {
+  const M = FM();
+  const g = new THREE.Group();
+  const v = Math.floor(r() * 3);
+  const sofa = v === 2 ? SOFAS[2] : v === 1 ? SOFAS[1] : SOFAS[0];
+  const arm = pick(r, ARMS), tab = pick(r, TABLES);
+  g.add(place(rug(Math.min(3.8, sofa[1] + 1.4), dist - 0.2, pick(r, [M.rugA, M.rugB])), 0, 0, dist / 2 + 0.25));
+  g.add(plant(sofa[0], 0, dist, 1, Math.PI));
+  g.add(plant(tab[0], 0, dist - 1.2, 1, tab[1]));
+  if (wide) {
+    if (v === 1) {
+      // an L: a second sofa along one side, a chair on the other
+      g.add(plant('sofa_02', sofa[1] / 2 + 0.75, dist - 1.15, 1, -Math.PI / 2));
+      g.add(plant(arm[0], -sofa[1] / 2 - 0.55, dist - 1.15, 1, Math.PI / 2));
+    } else {
+      for (const s of [-1, 1]) g.add(plant(arm[0], s * (sofa[1] / 2 + 0.6), dist - 1.15, 1, -s * (Math.PI / 2 + (v === 2 ? 0.35 : 0))));
+      if (v === 2) g.add(plant('Ottoman_01', 0, dist - 2.0, 1, 0));
+    }
+  }
+  // a floor lamp beside the sofa
+  const lx = -(sofa[1] / 2 + 0.3);
+  cy(g, 0.015, 0.015, 1.45, M.black, lx, 0, dist + 0.15, 6);
+  cy(g, 0.17, 0.2, 0.06, M.black, lx, 0, dist + 0.15, 14);
+  const sh = cy(g, 0.17, 0.22, 0.3, M.shade, lx, 1.4, dist + 0.15, 16);
+  sh.castShadow = false;
+  return g;
+}
+
+export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, lights = true, sides = null, seed = 1 } = {}) {
   const g = new THREE.Group();
   const M = FM();
-  const fit = (o, fw, fd) => {
-    // shrink pieces that would not fit the room
-    const k = Math.min(1, (w - 0.4) / fw, (d - 0.4) / fd);
-    o.scale.multiplyScalar(Math.max(0.55, k));
-    return o;
-  };
+  let hk = 0;
+  for (const c of kind) hk = (hk * 31 + c.charCodeAt(0)) >>> 0;
+  const r = rngOf(seed * 7919 + hk + Math.round(x * 13 + z * 7 + y * 3) * 101);
   const rot = w < d ? Math.PI / 2 : 0;
-  const add = (o, fw, fd) => {
-    const [a, b] = rot ? [fd, fw] : [fw, fd];
-    fit(o, a, b);
-    o.rotation.y += rot;
-    g.add(o);
-  };
   const big = w * d;
-  // pieces fixed to a wall, placed in the room's own frame (x across, z along its length)
+  // the room's own frame: x along its long side, z across it
   const hx = (rot ? d : w) / 2, hz = (rot ? w : d) / 2;
   const onWall = (o, lx, lz, lr) => {
     const p = new THREE.Group();
@@ -553,107 +626,251 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
     p.add(o);
     p.rotation.y = rot;
     g.add(p);
+    return o;
   };
-  const drapes = (side, maxW) => {
-    const span = Math.min(maxW, 2 * hz * 0.7);
-    if (span > 1.4 && h > 2.4) onWall(curtains(span, h), side * (hx - 0.03), 0, -side * Math.PI / 2);
+  // the four walls, with their doorways (along each wall) and whether they are outer walls with windows
+  const S = (k) => sides?.[k] || { outer: false, doors: [] };
+  const defs = rot
+    ? [['zm', S('x0'), (c) => -(c - z)], ['zp', S('x1'), (c) => -(c - z)], ['xm', S('z1'), (c) => c - x], ['xp', S('z0'), (c) => c - x]]
+    : [['zm', S('z0'), (c) => c - x], ['zp', S('z1'), (c) => c - x], ['xm', S('x0'), (c) => c - z], ['xp', S('x1'), (c) => c - z]];
+  const walls = defs.map(([k, s, map]) => {
+    const alongX = k[0] === 'z';
+    return {
+      k, outer: !!s.outer, doors: (s.doors || []).map(map), used: [],
+      len: alongX ? 2 * hx : 2 * hz, depth: alongX ? 2 * hz : 2 * hx,
+      lr: { zm: 0, zp: Math.PI, xm: Math.PI / 2, xp: -Math.PI / 2 }[k],
+      at: (a, inset = 0) => ({ zm: [a, -hz + inset], zp: [a, hz - inset], xm: [-hx + inset, a], xp: [hx - inset, a] })[k],
+    };
+  });
+  const free = (wl, a, half) => Math.abs(a) + half <= wl.len / 2 - 0.06 && !wl.doors.some((dd) => Math.abs(a - dd) < 0.62 + half) && !wl.used.some((u) => Math.abs(a - u.a) < half + u.half + 0.08);
+  /** the best wall spot for a piece `half` wide that needs `depth` of floor in front of it */
+  const spot = (half, depth, prefer = 'any') => {
+    const order = walls.slice().sort((p, q) => {
+      const sc = (wl) => (prefer === 'outer' ? (wl.outer ? 0 : 1) : prefer === 'inner' ? (wl.outer ? 1 : 0) : 0) * 10 - wl.len + r() * 0.5;
+      return sc(p) - sc(q);
+    });
+    for (const wl of order) {
+      if (wl.depth < depth) continue;
+      for (let i = 0; i <= 40; i++) {
+        const a = (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.2;
+        if (Math.abs(a) > wl.len / 2) break;
+        if (free(wl, a, half)) return { wl, a };
+      }
+    }
+    return null;
   };
+  const put = (o, s, half, inset = 0) => {
+    s.wl.used.push({ a: s.a, half });
+    const [lx, lz] = s.wl.at(s.a, inset);
+    return onWall(o, lx, lz, s.wl.lr);
+  };
+  /** the longest stretch of a wall with no doorway in it */
+  const stretch = (wl) => {
+    const cuts = [-wl.len / 2, ...wl.doors.flatMap((dd) => [dd - 0.62, dd + 0.62]).sort((a, b) => a - b), wl.len / 2];
+    let best = [0, 0];
+    for (let i = 0; i < cuts.length; i += 2) if (cuts[i + 1] - cuts[i] > best[1] - best[0]) best = [cuts[i], cuts[i + 1]];
+    return best;
+  };
+  const light = (px, pz, s = 0.85, on = lights) => {
+    if (!chandeliers) return;
+    const c = new THREE.Group();
+    c.add(chandelier(0, h, 0, s, fx, on));
+    onWall(c, px, pz, 0);
+  };
+  const centre = (s, dist) => {
+    // a point `dist` out from the wall spot, in the room frame
+    const n = { zm: [0, 1], zp: [0, -1], xm: [1, 0], xp: [-1, 0] }[s.wl.k];
+    const [lx, lz] = s.wl.at(s.a);
+    return [lx + n[0] * dist, lz + n[1] * dist];
+  };
+
   switch (kind) {
-    case 'living':
-      if (big > 70) {
-        // a large salon: two seating groups, each under its own chandelier
-        const long = Math.max(w, d) / 4;
-        for (const s of [-1, 1]) {
-          const lv = living();
-          const px = rot ? 0 : s * long, pz = rot ? s * long : 0;
-          lv.position.set(px, 0, pz);
-          lv.rotation.y = rot;
-          g.add(lv);
-          if (chandeliers) g.add(chandelier(px, h, pz, 1.2, fx, lights && s < 0));
-        }
-      } else {
-        add(living(), 4.6, 4.4);
-        if (chandeliers) g.add(chandelier(0, h, 0, big > 40 ? 1.25 : 1, fx, lights));
+    case 'living': {
+      // the TV wall first (an inside wall if possible), the seats facing it, a fireplace on another wall
+      const tvS = spot(1.15, 3.2, 'inner') || spot(1.15, 2.6);
+      if (tvS) {
+        const tvW = new THREE.Group();
+        bx(tvW, 2.2, 0.45, 0.42, matC(pick(r, PAL.wood), 0.55), 0, 0, 0.22);
+        tvW.add(place(tv(1.65, 1.25), 0, 0, 0.03, 0));
+        if (r() < 0.6) tvW.add(plant(r() < 0.5 ? 'pachira_aquatica_01' : 'potted_plant_01', 1.55, 0.4, 1, r() * 6));
+        put(tvW, tvS, 1.15);
+        const dist = Math.max(2.3, Math.min(3.4, tvS.wl.depth - 1.3));
+        const seats = seating(r, dist, tvS.wl.len >= 4.8 && tvS.wl.depth >= 3.6);
+        const [lx, lz] = tvS.wl.at(tvS.a);
+        onWall(seats, lx, lz, tvS.wl.lr);
+        const [cx, cz] = centre(tvS, dist / 2 + 0.4);
+        light(cx, cz, big > 40 ? 1.2 : 1, lights);
       }
-      // the fireplace on the end wall, facing into the room
-      g.add(rot ? place(fireplace(), 0, 0, -d / 2 + 0.25, 0) : place(fireplace(), -w / 2 + 0.25, 0, 0, Math.PI / 2));
-      drapes(rot ? -1 : 1, 4.4);
+      const fp = spot(1.1, 2.4, 'inner');
+      if (fp && big > 22) put(place(fireplace(), 0, 0, 0.25, 0), fp, 1.1);
+      const sh = spot(0.6, 1.5, 'inner');
+      if (sh) put(plant('wooden_display_shelves_01', 0, 0.2, 1, Math.PI / 2), sh, 0.6);
       break;
+    }
     case 'kitchen': {
-      // the room's own frame: x along its long side (2·hx), z across it (2·hz); the run stands on the back wall (z = −hz)
-      const scheme = Math.abs(Math.round(x * 7.3 + z * 11.1 + w * 3.7 + d * 5.3 + y)) % KITCHEN_SCHEMES;
-      const L = 2 * hx, D = 2 * hz;
-      const island = D >= 3.3, stools = D >= 4.1;
-      const nSeats = big > 40 ? 8 : 6;
-      // the dining table needs its own part of the room, beside the kitchen
-      const dinW = diningLength(nSeats) + 1.4;
-      const withDining = big > 20 && L >= 2.4 + 1.2 + dinW;
-      let kw = Math.min(4.6, (withDining ? L - dinW : L) - 1.4);
-      let scale = 1;
-      if (kw < 1.8) {
-        scale = Math.max(0.6, (L - 0.3) / (1.8 + 1.0));
-        kw = 1.8;
-      }
-      const k = kitchen(kw, fx, { scheme, island, stools });
-      k.scale.setScalar(scale);
-      const runLen = (kw + 1.0) * scale;
-      const kx = withDining ? -hx + 0.2 + (kw / 2) * scale : -runLen / 2 + (kw / 2) * scale;
-      onWall(k, kx, -hz + 0.02, 0);
-      if (withDining) {
-        const x0 = -hx + 0.2 + runLen + 0.5, x1 = hx - 0.3;
-        const cx = (x0 + x1) / 2;
-        const room = x1 - x0, len = diningLength(nSeats) + 1.2;
-        const dn = dining(nSeats, scheme);
-        // turn the table across the room if it fits better that way
-        const turn = len > room && D > len;
-        onWall(dn, cx, 0, turn ? Math.PI / 2 : 0);
-        if (chandeliers) {
-          const c = new THREE.Group();
-          c.add(chandelier(0, h, 0, 0.85, fx, lights));
-          onWall(c, cx, 0, 0);
-        }
+      const scheme = Math.abs(Math.round(x * 7.3 + z * 11.1 + w * 3.7 + d * 5.3 + y + seed)) % KITCHEN_SCHEMES;
+      // the run goes on the wall with the longest stretch free of doorways (an outer wall: under the windows, no upper cupboards)
+      const cand = walls.map((wl) => ({ wl, s: stretch(wl) })).sort((p, q) => q.s[1] - q.s[0] - (p.s[1] - p.s[0]) + (q.wl.outer - p.wl.outer) * 0.6);
+      const { wl, s } = cand[0];
+      const span = s[1] - s[0] - 0.2;
+      const kw = Math.max(1.4, Math.min(4.6, span - 1.0));
+      const sc = Math.min(1, span / (kw + 1.0));
+      const island = wl.depth >= 3.4, stools = wl.depth >= 4.2;
+      const k = kitchen(kw, fx, { scheme, island, stools, uppers: !wl.outer });
+      k.scale.setScalar(sc);
+      const a = (s[0] + s[1]) / 2 - 0.5 * sc;
+      wl.used.push({ a: a + 0.5 * sc, half: ((kw + 1) / 2) * sc });
+      const [lx, lz] = wl.at(a, 0.02);
+      onWall(k, lx, lz, wl.lr);
+      // the dining table in front of the kitchen, if the room is deep enough
+      const kd = (island ? (stools ? 3.35 : 2.75) : 0.75) * sc;
+      const n = big > 40 ? 8 : 6;
+      if (big > 20 && wl.depth >= kd + 2.7) {
+        const dn = dining(n, scheme);
+        const [dx, dz] = centre({ wl, a: 0 }, kd + 1.35);
+        const fits = diningLength(n) + 1.0 <= wl.len;
+        onWall(dn, dx, dz, wl.lr + (fits ? 0 : Math.PI / 2));
+        light(dx, dz, 0.85, lights);
       }
       break;
     }
     case 'master':
-      add(bed(fx), 4, 2.8);
-      onWall(rug(3.2, 2.4, M.rugB), 0, 0.7, 0);
-      if (hz > 2.4) onWall(tv(1.5, 1.3), 0, hz - 0.06, Math.PI);
-      drapes(1, 3.4);
-      if (chandeliers) g.add(chandelier(0, h, 0.4, 0.8, fx, false));
+    case 'bedroom': {
+      const master = kind === 'master';
+      const b = bedSet(r, fx, master || big > 18);
+      const bs = spot(b.half, b.depth + 0.7, 'inner') || spot(b.half, b.depth + 0.4) || spot(b.half, 0);
+      if (bs) {
+        put(b.g, bs, b.half);
+        // a TV on the wall facing the bed
+        const opp = walls.find((wl) => wl.k === { zm: 'zp', zp: 'zm', xm: 'xp', xp: 'xm' }[bs.wl.k]);
+        const ta = opp.k[0] === 'z' ? bs.a : bs.a;
+        if (master && opp && free(opp, ta, 0.8) && bs.wl.depth > b.depth + 1.6) put(tv(1.4, 1.3), { wl: opp, a: ta }, 0.8);
+        if (master) light(...centre(bs, b.depth / 2 + 0.4), 0.8, false);
+      }
+      const wd = spot(1.2, 1.6, 'inner');
+      if (wd) put(place(wardrobe(2.2), 0, 0, 0.3, 0), wd, 1.15);
+      const ds = spot(0.8, 1.4, 'any');
+      if (ds) {
+        const o = new THREE.Group();
+        o.add(plant('ClassicConsole_01', 0, 0.35, 1, 0));
+        o.add(plant('ornate_mirror_01', 0, 0.02, 1.6, 0, 1.55));
+        put(o, ds, 0.8);
+      }
+      const ch = spot(0.5, 1.6, 'outer');
+      if (ch) {
+        const o = new THREE.Group();
+        o.add(plant(pick(r, ARMS)[0], 0, 0.75, 1, 0));
+        o.add(plant('side_table_01', 0.7, 0.45, 1, 0));
+        put(o, ch, 0.5);
+      }
       break;
-    case 'bedroom':
-      add(bed(fx), 4, 2.8);
-      onWall(rug(2.6, 1.9, M.rugB), 0, 0.6, 0);
-      if (hz > 2.2) onWall(tv(1.2, 1.25), 0, hz - 0.06, Math.PI);
-      drapes(1, 3);
+    }
+    case 'dressing': {
+      for (let i = 0; i < 2; i++) {
+        const wl = walls.filter((v) => !v.used.length).sort((p, q) => q.len - p.len)[0];
+        if (!wl) break;
+        const s = stretch(wl), ww = Math.min(3, s[1] - s[0] - 0.2);
+        if (ww < 1) continue;
+        put(place(wardrobe(ww), 0, 0, 0.3, 0), { wl, a: (s[0] + s[1]) / 2 }, ww / 2);
+      }
+      if (big > 8) g.add(place(plant('Ottoman_01', 0, 0, 1, 0), 0, 0, 0));
       break;
-    case 'dressing':
-      add(wardrobe(Math.min(3, Math.max(w, d) - 0.6)), 3, 0.8);
+    }
+    case 'study': {
+      const ds = spot(0.85, 2.0, 'outer');
+      if (ds) {
+        const o = new THREE.Group();
+        const wood = matC(pick(r, PAL.wood), 0.55);
+        bx(o, 1.6, 0.04, 0.75, wood, 0, 0.74, 0.42);
+        for (const sx of [-0.75, 0.75]) bx(o, 0.04, 0.74, 0.7, M.black, sx, 0, 0.42);
+        o.add(place(chair(M, matC(pick(r, PAL.fabric), 0.6), M.black), 0, 0, 1.1, Math.PI));
+        cy(o, 0.08, 0.1, 0.02, M.brass, 0.55, 0.76, 0.3, 12);
+        cy(o, 0.012, 0.012, 0.42, M.brass, 0.55, 0.78, 0.3, 6);
+        put(o, ds, 0.85);
+      }
+      const bk = spot(1.2, 1.2, 'inner');
+      if (bk) {
+        const o = new THREE.Group();
+        const wood = matC(pick(r, PAL.wood), 0.6);
+        bx(o, 2.4, 2.2, 0.38, wood, 0, 0, 0.2);
+        for (let i = 0; i < 4; i++) bx(o, 2.3, 0.03, 0.34, M.lightWood, 0, 0.35 + i * 0.5, 0.22);
+        put(o, bk, 1.2);
+      }
+      const ch = spot(0.5, 1.5);
+      if (ch) put(plant(pick(r, ARMS)[0], 0, 0.7, 1, 0), ch, 0.5);
+      g.add(place(rug(2.2, 1.6, M.rugA), 0, 0, 0));
       break;
-    case 'study':
-      add(study(), 2.6, 2.6);
-      onWall(rug(2.2, 1.6, M.rugA), 0, 0.2, 0);
-      drapes(1, 2.8);
-      break;
+    }
     case 'bath':
-    case 'wc':
-      add(bath(), 1.8, 2.2);
+    case 'wc': {
+      const vs = spot(0.8, 1.2, 'inner') || spot(0.8, 0.9);
+      if (vs) {
+        const o = new THREE.Group();
+        bx(o, 1.5, 0.82, 0.55, matC(pick(r, PAL.wood), 0.5), 0, 0, 0.28);
+        bx(o, 1.5, 0.05, 0.57, M.marble, 0, 0.82, 0.28);
+        bx(o, 1.2, 0.9, 0.03, M.chrome, 0, 1.15, 0.02);
+        put(o, vs, 0.8);
+      }
+      const ts = spot(0.35, 1.0);
+      if (ts) {
+        const o = new THREE.Group();
+        bx(o, 0.4, 0.42, 0.58, M.marble, 0, 0, 0.36);
+        bx(o, 0.44, 0.7, 0.18, M.marble, 0, 0, 0.09);
+        put(o, ts, 0.35);
+      }
+      if (kind === 'bath') {
+        const bs = spot(0.95, 1.3, 'outer');
+        if (bs) {
+          const o = new THREE.Group();
+          const tub = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.9, 6, 16), M.marble);
+          tub.rotation.z = Math.PI / 2;
+          tub.scale.set(0.8, 1, 1);
+          tub.position.set(0, 0.32, 0.5);
+          tub.castShadow = true;
+          o.add(tub);
+          put(o, bs, 0.95);
+        }
+        if (r() < 0.7) {
+          const ps = spot(0.3, 0.8);
+          if (ps) put(plant('potted_plant_01', 0, 0.35, 0.8, r() * 6), ps, 0.3);
+        }
+      }
       break;
-    case 'hall':
-      add(hall(), 1.4, 1.4);
-      if (big > 9) onWall(rug(Math.min(3.2, hx * 1.3), Math.min(2.2, hz * 1.2), M.rugA), 0, 0, 0);
+    }
+    case 'hall': {
+      const cs = spot(0.8, 1.6, 'inner') || spot(0.8, 1.2);
+      if (cs) {
+        const o = new THREE.Group();
+        o.add(plant('ClassicConsole_01', 0, 0.35, 1, 0));
+        o.add(plant('ornate_mirror_01', 0, 0.02, 1.7, 0, 1.6));
+        put(o, cs, 0.8);
+      }
+      if (big > 12) {
+        g.add(place(rug(Math.min(3.2, hx * 1.3), Math.min(2.2, hz * 1.2), M.rugA), 0, 0, 0));
+        g.add(hall());
+      }
+      const ps = spot(0.35, 1);
+      if (ps) put(plant('pachira_aquatica_01', 0, 0.45, 1, r() * 6), ps, 0.35);
       if (chandeliers) g.add(chandelier(0, h, 0, 1.1, fx, false));
       break;
-    case 'terrace':
-      add(terrace(), 3.6, 2.6);
+    }
+    case 'terrace': {
+      g.add(plant('outdoor_table_chair_set_01', 0, 0, 1, r() * 6));
+      for (const s of [-1, 1]) {
+        const ps = spot(0.4, 0.8);
+        if (ps) put(plant('potted_plant_01', s * 0.1, 0.4, 1.2, r() * 6), ps, 0.4);
+      }
       break;
+    }
     case 'spa':
-      add(spa(), 4, 2.6);
+    case 'cinema': {
+      const o = kind === 'spa' ? spa() : cinema();
+      const [fw, fd] = kind === 'spa' ? [4, 2.6] : [3.4, 4.4];
+      const k2 = Math.min(1, (2 * hx - 0.4) / fw, (2 * hz - 0.4) / fd);
+      o.scale.multiplyScalar(Math.max(0.55, k2));
+      onWall(o, 0, 0, 0);
       break;
-    case 'cinema':
-      add(cinema(), 3.4, 4.4);
-      break;
+    }
   }
   const fires = [];
   g.traverse((o) => o.userData.fireLight && fires.push(o.userData.fireLight));
