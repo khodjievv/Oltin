@@ -23,13 +23,14 @@ Optional, to keep the database tidy: Firestore → **TTL policies** → collecti
 
 ## 3. Deploy, then refresh the bot's menu
 
-Merge the branch into `main` (Vercel deploys it), then open once in a browser:
+Merge the branch into `main` (Vercel deploys it). The bot updates its menu by itself
+on the first message after each deploy. Optional (only if the menu looks old), open once in a browser:
 
 ```
 https://oltin-rose.vercel.app/api/telegram?setup=<your TELEGRAM_WEBHOOK_SECRET>
 ```
 
-That adds /login, /balance and /listings to the bot's menu.
+That re-connects the bot and refreshes the menu (/login, /balance, /listings).
 
 ## 4. Sign in to the bot as the admin
 

@@ -1283,6 +1283,24 @@ async function readJson(req) {
   return JSON.parse(raw || '{}');
 }
 
+// the bot's command menu in each language; also refreshed by itself once per server start,
+// so a new deploy updates the menu without opening the setup link
+let menuDone = false;
+async function setMenu() {
+  menuDone = true;
+  const cmds = {
+    en: [['start', 'Start'], ['draw', 'Draw my dream home'], ['login', 'Sign in with my Oltin account'], ['balance', 'My balance'], ['listings', 'My listings'], ['reset', 'Start a new search'], ['lang', 'Change language']],
+    ru: [['start', 'Начать'], ['draw', 'Нарисовать дом мечты'], ['login', 'Войти в аккаунт Oltin'], ['balance', 'Мой баланс'], ['listings', 'Мои объявления'], ['reset', 'Новый поиск'], ['lang', 'Сменить язык']],
+    uz: [['start', 'Boshlash'], ['draw', 'Orzuimdagi uyni chizish'], ['login', 'Oltin akkauntiga kirish'], ['balance', 'Balansim'], ['listings', 'E’lonlarim'], ['reset', 'Yangi qidiruv'], ['lang', 'Tilni o‘zgartirish']],
+  };
+  for (const [lang, list] of Object.entries(cmds)) {
+    const commands = list.map(([command, description]) => ({ command, description }));
+    await tg('setMyCommands', lang === 'en' ? { commands } : { commands, language_code: lang });
+  }
+  await tg('setMyDescription', { description: 'Oltin Residences — your private property advisor in Tashkent. Find your dream home, take 3D tours, see photos and mortgage payments, or have your dream home drawn. Uzbek, Russian or English.' });
+  await tg('setMyShortDescription', { short_description: 'Luxury homes in Tashkent: AI advisor, 3D tours and dream-home drawings.' });
+}
+
 export default async function handler(req, res) {
   const secret = env('TELEGRAM_WEBHOOK_SECRET');
   const missing = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'].filter((k) => !env(k));
@@ -1294,17 +1312,7 @@ export default async function handler(req, res) {
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const url = `https://${host}/api/telegram`;
     const hook = await tg('setWebhook', { url, secret_token: secret, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
-    const cmds = {
-      en: [['start', 'Start'], ['draw', 'Draw my dream home'], ['login', 'Sign in with my Oltin account'], ['balance', 'My balance'], ['listings', 'My listings'], ['reset', 'Start a new search'], ['lang', 'Change language']],
-      ru: [['start', 'Начать'], ['draw', 'Нарисовать дом мечты'], ['login', 'Войти в аккаунт Oltin'], ['balance', 'Мой баланс'], ['listings', 'Мои объявления'], ['reset', 'Новый поиск'], ['lang', 'Сменить язык']],
-      uz: [['start', 'Boshlash'], ['draw', 'Orzuimdagi uyni chizish'], ['login', 'Oltin akkauntiga kirish'], ['balance', 'Balansim'], ['listings', 'E’lonlarim'], ['reset', 'Yangi qidiruv'], ['lang', 'Tilni o‘zgartirish']],
-    };
-    for (const [lang, list] of Object.entries(cmds)) {
-      const commands = list.map(([command, description]) => ({ command, description }));
-      await tg('setMyCommands', lang === 'en' ? { commands } : { commands, language_code: lang });
-    }
-    await tg('setMyDescription', { description: 'Oltin Residences — your private property advisor in Tashkent. Find your dream home, take 3D tours, see photos and mortgage payments, or have your dream home drawn. Uzbek, Russian or English.' });
-    await tg('setMyShortDescription', { short_description: 'Luxury homes in Tashkent: AI advisor, 3D tours and dream-home drawings.' });
+    await setMenu();
     // ?avatar=1: make public/bot-avatar.jpg (the Oltin logo) the bot's profile photo
     let avatar = 'unchanged (add &avatar=1 to set it)';
     if (q.get('avatar') === '1') {
@@ -1331,6 +1339,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
+  if (!menuDone) await setMenu().catch((e) => console.warn('menu', e.message));
 
   let update;
   try {
