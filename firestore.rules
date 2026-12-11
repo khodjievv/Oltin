@@ -28,6 +28,13 @@ service cloud.firestore {
       allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updated', 'note']);
     }
 
+    // views and likes of a listing: anyone can read the numbers, only the server (api/site.js) counts them
+    match /stats/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+    // everything else (tg_chats, otp, likes, seen, rate, mail_prefs) has no rule, so only the server can touch it
+
     // balances and their history: written only by the server
     match /wallets/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;

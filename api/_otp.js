@@ -68,13 +68,19 @@ const MAIL = {
 };
 
 let mailer = null;
+const transport = () =>
+  (mailer ||= nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: process.env.GMAIL_USER.trim(), pass: process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+  }));
+/** any email from Oltin (the weekly homes letter uses it) */
+export async function sendHtml(to, subject, html, text, headers = {}) {
+  await transport().sendMail({ from: `"Oltin" <${process.env.GMAIL_USER}>`, to, subject, html, text, headers });
+}
 export async function sendMail(to, code, lang) {
   const m = MAIL[lang] || MAIL.en;
   // Google shows app passwords as "abcd efgh ijkl mnop": the spaces are not part of it
-  mailer ||= nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: process.env.GMAIL_USER.trim(), pass: process.env.GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
-  });
+  transport();
   const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
   await mailer.sendMail({
     from: `"Oltin" <${process.env.GMAIL_USER}>`,
@@ -89,3 +95,76 @@ export async function sendMail(to, code, lang) {
       <p style="font-size:12px;color:#7d786b;margin:0">${m.ignore}</p></div>`,
   });
 }
+
+// ---------------------------------------------------------------- shared with the Telegram bot (same codes, same accounts)
+export const ADMIN_EMAIL = 'admin@oltin-877da.firebaseapp.com';
+const fail = (status, error, wait) => Object.assign(new Error(error), { status, wait });
+
+/** make, store (hashed) and email a 6-digit code: the same rules as /api/otp-send. `who` limits codes per sender (an IP or a chat) */
+export async function issueCode(email, lang, who) {
+  const { db, pepper } = admin();
+  const now = Date.now();
+  const ipRef = db.collection('otp_ip').doc(sha(String(who)));
+  const ref = db.collection('otp').doc(sha(email));
+  const code = newCode();
+  await db.runTransaction(async (tx) => {
+    const [ipDoc, doc] = await Promise.all([tx.get(ipRef), tx.get(ref)]);
+    const ip = ipDoc.exists && ipDoc.data().hour > now - 3600_000 ? ipDoc.data() : { hour: now, n: 0 };
+    if (ip.n >= IP_LIMIT) throw fail(429, 'too-many', Math.ceil((ip.hour + 3600_000 - now) / 1000));
+    if (doc.exists && doc.data().sent > now - RESEND_GAP) throw fail(429, 'too-soon', Math.ceil((doc.data().sent + RESEND_GAP - now) / 1000));
+    tx.set(ipRef, { hour: ip.hour, n: ip.n + 1 });
+    tx.set(ref, { h: hashCode(pepper, email, code), exp: now + CODE_TTL, sent: now, tries: 0 });
+  });
+  try {
+    await sendMail(email, code, lang);
+  } catch (e) {
+    await ref.delete().catch(() => {});
+    throw e;
+  }
+}
+
+/** check a code (works once, 5 tries); returns true / false, throws status 410 when it expired */
+export async function checkCode(email, code) {
+  const { db, pepper } = admin();
+  const ref = db.collection('otp').doc(sha(email));
+  const now = Date.now();
+  let ok = false;
+  await db.runTransaction(async (tx) => {
+    const doc = await tx.get(ref);
+    if (!doc.exists) throw fail(410, 'expired');
+    const d = doc.data();
+    if (d.exp < now || d.tries >= MAX_TRIES) {
+      tx.delete(ref);
+      throw fail(410, 'expired');
+    }
+    ok = sameHash(d.h, hashCode(pepper, email, code));
+    if (ok) tx.delete(ref);
+    else tx.update(ref, { tries: d.tries + 1 });
+  });
+  return ok;
+}
+
+/** the account for a confirmed email: found, or made, exactly like the website does */
+export async function userForEmail(email) {
+  const { auth } = admin();
+  try {
+    let u = await auth.getUserByEmail(email);
+    if (u.disabled) throw fail(403, 'disabled');
+    if (!u.emailVerified) u = await auth.updateUser(u.uid, { emailVerified: true });
+    return u;
+  } catch (e) {
+    if (e.code !== 'auth/user-not-found') throw e;
+    return auth.createUser({ email, emailVerified: true });
+  }
+}
+
+/** an admin: the admin login, or any uid in the "admins" collection (the same test as the website and firestore.rules) */
+export async function isAdminUser(uid, email) {
+  if (email === ADMIN_EMAIL) return true;
+  if (!uid) return false;
+  const d = await admin().db.collection('admins').doc(uid).get().catch(() => null);
+  return !!d?.exists;
+}
+
+/** a signed-unsubscribe key for marketing emails */
+export const mailKey = (email) => crypto.createHmac('sha256', admin().pepper).update('unsub:' + email).digest('hex').slice(0, 24);

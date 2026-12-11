@@ -350,14 +350,17 @@ export async function sendRequest(kind, data) {
   const all = JSON.parse(localStorage.getItem(key) || '[]');
   all.push(entry);
   localStorage.setItem(key, JSON.stringify(all));
-  saveLead(entry).catch((e) => console.warn('lead not saved', e));
-  if (!CONTACT.inbox) return { sent: false };
-  try {
-    const r = await fetch(CONTACT.inbox, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(entry) });
-    return { sent: r.ok };
-  } catch {
-    return { sent: false };
+  // the server saves it for the admin panel and sends it to the admins' Telegram;
+  // if the server can't be reached, the browser saves it to the admin panel itself, so nothing is lost
+  let sent = false;
+  if (CONTACT.inbox) {
+    try {
+      const r = await fetch(CONTACT.inbox, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(entry) });
+      sent = r.ok;
+    } catch {}
   }
+  if (!sent) saveLead(entry).catch((e) => console.warn('lead not saved', e));
+  return { sent };
 }
 
 // ---------- share as an image (for Telegram / Instagram stories) ----------

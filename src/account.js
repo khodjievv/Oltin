@@ -787,12 +787,42 @@ function paintButton() {
   paintBalance();
 }
 
+// ---------------------------------------------------------------- views and likes (counted by the server: api/site.js, stats/{id})
+const EYE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 8s2.6-5 7-5 7 5 7 5-2.6 5-7 5-7-5-7-5z"/><circle cx="8" cy="8" r="2.2"/></svg>';
+const HEART = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14s-5.5-3.4-5.5-7.4A3 3 0 0 1 8 4.4a3 3 0 0 1 5.5 2.2C13.5 10.6 8 14 8 14z"/></svg>';
+const compactN = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(n));
+function deviceId() {
+  let d = localStorage.getItem('oltin.dev');
+  if (!d || !/^[A-Za-z0-9-]{16,64}$/.test(d)) localStorage.setItem('oltin.dev', (d = crypto.randomUUID?.() || Array.from({ length: 32 }, () => ((Math.random() * 16) | 0).toString(16)).join('')));
+  return d;
+}
+const counter = (id, n = {}) => `<span class="own-stat" data-stat="${esc(id)}" title="${t('own.views')} · ${t('own.likes')}">${EYE}<b data-v>${compactN(n.views || 0)}</b><i class="h">${HEART}</i><b data-l>${compactN(n.likes || 0)}</b></span>`;
+function paintStat(el, n) {
+  el.querySelector('[data-v]').textContent = compactN(n.views || 0);
+  el.querySelector('[data-l]').textContent = compactN(n.likes || 0);
+}
+/** fill every counter under root with the latest numbers */
+async function paintStats(root) {
+  if (!LIVE || !root) return;
+  const els = [...root.querySelectorAll('[data-stat]')];
+  const ids = [...new Set(els.map((e) => e.dataset.stat))].slice(0, 40);
+  if (!ids.length) return;
+  try {
+    const r = await fetch(`/api/site?a=stats&ids=${ids.map(encodeURIComponent).join(',')}&dev=${deviceId()}`);
+    if (!r.ok) return;
+    const all = await r.json();
+    els.forEach((e) => all[e.dataset.stat] && paintStat(e, all[e.dataset.stat]));
+    root.querySelectorAll('[data-like]').forEach((b) => all[b.dataset.like] && b.classList.toggle('on', !!all[b.dataset.like].liked));
+  } catch {}
+}
+const post = (a, data) => fetch(`/api/site?a=${a}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
 // ---------------------------------------------------------------- cards and sections
 function card(l, big = false) {
   const plus = l.plan === 'proplus';
   const free = l.plan === 'free';
   return `<a class="own-card${big && !free ? ' big' : ''}${free ? ' free' : ''}" href="#/owner/${esc(l.id)}">
-    <div class="own-ph"><img src="${esc(l.photos[0])}" alt="${esc(l.title)}" loading="lazy">${plus ? '<span class="own-badge">Pro+</span>' : ''}<span class="own-n">${l.photos.length}</span></div>
+    <div class="own-ph"><img src="${esc(l.photos[0])}" alt="${esc(l.title)}" loading="lazy">${plus ? '<span class="own-badge">Pro+</span>' : ''}<span class="own-n">${l.photos.length}</span>${counter('o-' + l.id)}</div>
     <div class="own-tx"><span class="own-loc">${esc(l.district)} · ${t('type.' + l.type)}</span><b>${esc(l.title)}</b>
       <span class="own-pr">${usd(l.price)} <small>${uzs(l.price)}</small></span>
       <span class="own-meta">${l.area} ${getLang() === 'ru' ? 'м²' : 'm²'} · ${l.beds} ${t('form.beds').toLowerCase()} · ${l.levels} ${t('form.levels').toLowerCase()}</span></div>
@@ -810,6 +840,7 @@ export async function renderOwners() {
   host.innerHTML = `<div class="sec-head own-head"><div><span class="eyebrow">${t('sell.eyebrow')}</span><h2>${t('own.title')}</h2><p>${t('own.p')}</p></div>
       <div class="own-actions"><a class="btn btn-ghost" href="#/owners">${t('own.all')}</a><a class="btn btn-green" href="#/sell">${t('own.cta')} <span class="arr">→</span></a></div></div>
     ${list.length ? `<div class="own-grid">${list.map((l, i) => card(l, i === 0)).join('')}</div>` : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-green" href="#/sell">${t('own.cta')}</a></div>`}`;
+  paintStats(host);
 }
 
 // ---------------------------------------------------------------- pages (#/sell, #/sell/<plan>, #/account, #/owners, #/owner/<id>)
@@ -984,6 +1015,7 @@ function detailHTML(l) {
       <span class="own-loc">${esc(l.district)} · ${t('type.' + l.type)}${plus ? ' · <span class="own-badge inline">Pro+</span>' : ''}</span>
       <h1>${esc(l.title)}</h1>
       <div class="own-price">${usd(l.price)} <small>${uzs(l.price)}</small></div>
+      <div class="own-social">${counter('o-' + l.id)}<button type="button" class="own-like" data-like="o-${esc(l.id)}" aria-pressed="false">${HEART}<span>${t('own.like')}</span></button></div>
       <dl class="own-dl">
         <div><dt>${t('form.area')}</dt><dd>${l.area}</dd></div>
         ${l.plot ? `<div><dt>${t('form.plot').replace(/\s*\(.*\)/, '')}</dt><dd>${l.plot}</dd></div>` : ''}
@@ -1058,11 +1090,12 @@ export const ACCOUNT_PAGES = {
         const [mine, w] = await Promise.all([store.listMine(), wallet.get().catch(() => ({ balance: 0, tx: [] }))]);
         $('#myBal', view).innerHTML = balanceHTML(w);
         $('#myList', view).innerHTML = mine.length
-          ? `<div class="my-list">${mine.map((l) => `<div class="my-row"><img src="${esc(l.photos[0])}" alt=""><div><b>${esc(l.title)}</b><span>${planName(l.plan)} · ${usd(l.price)}</span>${statusText(l)}</div>
+          ? `<div class="my-list">${mine.map((l) => `<div class="my-row"><img src="${esc(l.photos[0])}" alt=""><div><b>${esc(l.title)}</b><span>${planName(l.plan)} · ${usd(l.price)}</span>${statusText(l)}${isLive(l) ? counter('o-' + l.id) : ''}</div>
               <div class="my-acts">${!isLive(l) ? `<button class="btn btn-green" data-pay="${esc(l.id)}">${ACCOUNT.plans[l.plan]?.price ? t('form.publish', { price: M(ACCOUNT.plans[l.plan].price) }) : t('form.publishFree')}</button>` : `<a class="btn btn-ghost" href="#/owner/${esc(l.id)}">${t('my.view')}</a>`}<button class="link" data-del="${esc(l.id)}">${t('my.delete')}</button></div></div>`).join('')}</div>
              <a class="btn btn-ghost" href="#/sell">${t('my.new')}</a>`
           : `<div class="own-empty"><p>${t('my.none')}</p><a class="btn btn-green" href="#/sell">${t('my.new')}</a></div>`;
         view._mine = mine;
+        paintStats(view);
       };
       view._paint = paint;
       view._afterTopup = paint;
@@ -1159,6 +1192,7 @@ export const ACCOUNT_PAGES = {
     async bind(view) {
       const list = await store.listLive().catch(() => []);
       $('#ownAll', view).innerHTML = list.length ? `<div class="own-grid">${list.map((l) => card(l, l.plan === 'proplus')).join('')}</div>` : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-green" href="#/sell">${t('own.cta')}</a></div>`;
+      paintStats(view);
     },
   },
   owner: {
@@ -1168,7 +1202,25 @@ export const ACCOUNT_PAGES = {
       const l = await store.get(id);
       const ok = l && (isLive(l) || l.uid === user?.uid);
       $('#ownOne', view).innerHTML = ok ? detailHTML(l) : `<div class="own-empty"><p>${t('own.empty')}</p><a class="btn btn-ghost" href="#/owners">${t('own.all')}</a></div>`;
-      $('#ownOne', view).addEventListener('click', (e) => {
+      if (ok && LIVE && isLive(l)) {
+        // one view per visitor per day (the server checks), then the likes this device already gave
+        post('view', { id: 'o-' + l.id }).then((n) => n && view.querySelectorAll('[data-stat]').forEach((e) => paintStat(e, n)));
+        paintStats(view);
+      }
+      $('#ownOne', view).addEventListener('click', async (e) => {
+        const lk = e.target.closest('[data-like]');
+        if (lk) {
+          if (!LIVE) return;
+          const on = !lk.classList.contains('on');
+          lk.classList.toggle('on', on); // feels instant; the server's answer corrects it
+          lk.setAttribute('aria-pressed', String(on));
+          const n = await post('like', { id: lk.dataset.like, dev: deviceId(), on });
+          if (n) {
+            lk.classList.toggle('on', n.liked);
+            view.querySelectorAll('[data-stat]').forEach((x) => paintStat(x, n));
+          }
+          return;
+        }
         const b = e.target.closest('[data-ph]');
         if (!b) return;
         $('#ownMain', view).src = l.photos[+b.dataset.ph];

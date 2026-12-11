@@ -4,9 +4,10 @@
 //   #/home/<id>     one home: the same live, movable day-to-night view as the intro, then details
 //   #/lifestyle     cars, chauffeur and services
 //   #/compare       saved homes side by side
+//   #/design        the AI home designer: describe a dream home, see it drawn, then the closest real homes
 import { PROPERTIES, photoUrl, CONTACT, FLY_VIDEOS } from './data.js';
 import { PhotoScene, SCENES, sceneFor, PHASES } from './scene.js';
-import { t, tl, tDistrict, homes, fromPrice, applyStatic } from './i18n.js';
+import { t, tl, tDistrict, homes, fromPrice, applyStatic, getLang } from './i18n.js';
 import { floorPlanHTML, bindFloorPlan, slotPicker, sendRequest, shareImage } from './extras.js';
 import { openBrochure } from './brochure.js';
 import { ACCOUNT_PAGES } from './account.js';
@@ -454,6 +455,62 @@ const SVC_ICON = {
   4: ic('<path d="M24 6l14 5v10c0 9-6 16-14 20-8-4-14-11-14-20V11Z"/><path d="M18 24l4 4 8-9"/>'),
   5: ic('<circle cx="24" cy="16" r="6"/><path d="M12 40a12 12 0 0 1 24 0"/><path d="M36 10l4-4M38 16h5"/>'),
   6: ic('<path d="M10 38c8 0 8-14 14-14s6 14 14 14"/><path d="M24 24V10M18 14l6-6 6 6"/><path d="M6 42h36"/>'),
+};
+
+// ---------- the AI home designer ----------
+const DZ = {
+  en: { k: 'AI home designer', h: 'Describe your <em>dream home</em>', p: 'Style, setting, materials, the view you wake up to. The AI draws it in about 20 seconds, then we show the real Oltin homes closest to it.', ph: 'e.g. a white modern villa on a hill with an infinity pool facing the mountains, warm stone and glass', go: 'Draw my dream home', again: 'Another version', wait: 'Drawing your home…', note: 'An AI picture of your idea, not a real listing.', real: 'Real homes closest to your idea', fail: 'The drawing service is busy. Please try again in a minute.', ideas: ['Glass villa by the lake at Charvak', 'Penthouse with a rooftop pool over Tashkent City', 'Classic mansion with a fountain court', 'Mountain chalet in Chimgan with a spa'], tg: 'Continue in Telegram' },
+  ru: { k: 'ИИ-дизайнер дома', h: 'Опишите <em>дом мечты</em>', p: 'Стиль, место, материалы, вид из окна. ИИ нарисует его примерно за 20 секунд, а мы покажем самые похожие настоящие дома Oltin.', ph: 'например: белая современная вилла на холме с бассейном-инфинити и видом на горы, тёплый камень и стекло', go: 'Нарисовать дом мечты', again: 'Другой вариант', wait: 'Рисую ваш дом…', note: 'Изображение вашей идеи от ИИ, а не реальный объект.', real: 'Настоящие дома, похожие на вашу идею', fail: 'Сервис рисования занят. Попробуйте через минуту.', ideas: ['Стеклянная вилла у озера Чарвак', 'Пентхаус с бассейном на крыше над Tashkent City', 'Классический особняк с фонтанным двором', 'Шале в Чимгане со спа'], tg: 'Продолжить в Telegram' },
+  uz: { k: 'AI uy dizayneri', h: 'Orzuingizdagi <em>uyni</em> tasvirlang', p: 'Uslub, joy, materiallar, derazadan manzara. AI uni taxminan 20 soniyada chizadi, so‘ng Oltindagi eng o‘xshash haqiqiy uylarni ko‘rsatamiz.', ph: 'masalan: tepalikdagi oq zamonaviy villa, tog‘larga qaragan infinity basseyn, issiq tosh va shisha', go: 'Orzuimdagi uyni chizish', again: 'Boshqa variant', wait: 'Uyingizni chizyapman…', note: 'G‘oyangizning AI rasmi, haqiqiy e’lon emas.', real: 'G‘oyangizga eng yaqin haqiqiy uylar', fail: 'Rasm xizmati band. Bir daqiqadan so‘ng urinib ko‘ring.', ideas: ['Chorvoq ko‘li bo‘yida shisha villa', 'Tashkent City ustida tom basseynli penthaus', 'Favvorali hovlili klassik qasr', 'Chimyonda spa bilan tog‘ shalesi'], tg: 'Telegramda davom etish' },
+};
+PAGES.design = {
+  plain: true,
+  html: () => {
+    const d = DZ[getLang()] || DZ.en;
+    return `<section class="dz"><div class="dz-in">
+      <span class="eyebrow">${d.k}</span><h1>${d.h}</h1><p class="dz-p">${d.p}</p>
+      <form class="dz-form" id="dzForm"><textarea name="prompt" rows="3" maxlength="500" required placeholder="${esc(d.ph)}"></textarea>
+        <div class="dz-ideas">${d.ideas.map((i) => `<button type="button" data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div>
+        <button class="btn btn-green" type="submit">${d.go} <span class="arr">→</span></button></form>
+      <div class="dz-out" id="dzOut" hidden><div class="dz-img"><img id="dzImg" alt=""><div class="dz-wait" id="dzWait"><i></i><span>${d.wait}</span></div></div>
+        <p class="fine">${d.note}</p><div class="dz-acts"><button class="btn btn-ghost" type="button" data-again>${d.again}</button><a class="btn btn-ghost" id="dzTg" target="_blank" rel="noopener" href="https://t.me/OltinAssistantBot?start=design">${d.tg}</a></div>
+        <h2>${d.real}</h2><div class="dz-homes" id="dzHomes"></div></div>
+    </div></section>`;
+  },
+  bind(view) {
+    const d = DZ[getLang()] || DZ.en;
+    const f = $('#dzForm', view), out = $('#dzOut', view), img = $('#dzImg', view), wait = $('#dzWait', view);
+    let last = '';
+    const draw = async (prompt) => {
+      last = prompt;
+      out.hidden = false;
+      wait.hidden = false;
+      img.style.opacity = 0.25;
+      out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      let r;
+      try {
+        r = await fetch('/api/site?a=design', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, lang: getLang() }) }).then((x) => (x.ok ? x.json() : Promise.reject(x.status)));
+      } catch {
+        wait.hidden = true;
+        return ctx.toast(d.fail);
+      }
+      $('#dzHomes', view).innerHTML = r.homes.map((id) => byId[id]).filter(Boolean).map((p) => `<a class="dz-home" href="#/home/${p.id}"><img src="${photoUrl(p.photos[0], 700)}" alt="" loading="lazy"><b>${esc(tl(p, 'title'))}</b><span>${esc(tDistrict(p.district))} · ${ctx.fmt(p.price)}</span></a>`).join('');
+      const pic = new Image();
+      pic.onload = () => ((img.src = pic.src), (img.style.opacity = 1), (wait.hidden = true));
+      pic.onerror = () => ((wait.hidden = true), ctx.toast(d.fail));
+      pic.src = r.image;
+    };
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = f.elements.prompt.value.trim();
+      if (v.length >= 3) draw(v);
+    });
+    view.addEventListener('click', (e) => {
+      const i = e.target.closest('[data-idea]');
+      if (i) return (f.elements.prompt.value = i.dataset.idea), f.elements.prompt.focus();
+      if (e.target.closest('[data-again]') && last) draw(last);
+    });
+  },
 };
 
 Object.assign(PAGES, ACCOUNT_PAGES);

@@ -1459,3 +1459,45 @@ html.theme-fade, html.theme-fade * { transition: background-color 0.45s ease, co
   }
 }
 html { -webkit-tap-highlight-color: transparent; }
+
+/* ---------- views and likes on owner listings ---------- */
+.own-stat { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.own-stat svg { width: 15px; height: 15px; }
+.own-stat .h { display: inline-grid; margin-left: 6px; font-style: normal; }
+.own-stat .h svg { fill: #e0565b; width: 13px; height: 13px; }
+.own-stat b { font-weight: 500; }
+.own-ph .own-stat { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; background: rgba(29, 27, 22, 0.62); color: #fff; border-radius: 20px; }
+.my-row .own-stat { margin-top: 4px; color: var(--muted); }
+.own-social { display: flex; align-items: center; gap: 14px; margin: -10px 0 22px; color: var(--muted); }
+.own-social .own-stat { font-size: 14px; }
+.own-like { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 30px; font-size: 13px; color: var(--ink); background: var(--card); transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1), border-color 0.2s; }
+.own-like svg { width: 15px; height: 15px; fill: none; stroke: #e0565b; stroke-width: 1.5; transition: fill 0.2s; }
+.own-like.on svg { fill: #e0565b; }
+.own-like.on { border-color: rgba(224, 86, 91, 0.45); }
+.own-like:active { transform: scale(0.94); }
+
+/* ---------- AI home designer (#/design) ---------- */
+.dz { padding: 130px var(--pad) 90px; }
+.dz-in { max-width: 980px; margin: 0 auto; }
+.dz h1 { font-size: clamp(40px, 6vw, 84px); line-height: 0.98; text-transform: uppercase; margin: 10px 0 14px; }
+.dz h1 em { font-family: var(--serif); text-transform: none; color: var(--green-t); }
+.dz-p { max-width: 560px; color: var(--muted); margin-bottom: 28px; }
+.dz-form { display: grid; gap: 14px; justify-items: start; }
+.dz-form textarea { width: 100%; padding: 18px 20px; font: inherit; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 18px; resize: vertical; }
+.dz-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+.dz-ideas button { padding: 8px 14px; font-size: 13px; border: 1px solid var(--line); border-radius: 30px; background: transparent; color: var(--ink); }
+.dz-ideas button:hover { border-color: var(--green); }
+.dz-out { margin-top: 40px; }
+.dz-img { position: relative; aspect-ratio: 1280 / 832; border-radius: 20px; overflow: hidden; background: var(--paper2); }
+.dz-img img { width: 100%; height: 100%; object-fit: cover; transition: opacity 0.6s; }
+.dz-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--muted); }
+.dz-wait[hidden] { display: none; }
+.dz-wait i { width: 36px; height: 36px; border: 2px solid var(--line); border-top-color: var(--green); border-radius: 50%; animation: dzspin 0.9s linear infinite; }
+@keyframes dzspin { to { transform: rotate(360deg); } }
+.dz-acts { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 30px; }
+.dz-out h2 { font-size: clamp(26px, 3vw, 38px); margin-bottom: 16px; }
+.dz-homes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.dz-home { display: grid; gap: 4px; color: inherit; text-decoration: none; }
+.dz-home img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; margin-bottom: 6px; }
+.dz-home span { font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .dz { padding-top: 96px; } }

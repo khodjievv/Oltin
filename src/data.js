@@ -289,6 +289,8 @@ export const PRICE_RANGES = [
 export const FLY_VIDEOS = {
   'chorvoq-cascade-house': 'cascade-house',
 };
+/** homes with a video tour filmed from their 3D model: public/video/<id>.mp4 and <id>.jpg (made by scripts/video-tours.mjs) */
+export const VIDEO_TOURS = [];
 
 export const photoUrl = (id, w = 1600) => (id.startsWith('/') ? id : `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`);
 const PHOTOS = {
@@ -318,7 +320,7 @@ export const CONTACT = {
   hours: 'Every day, 8:00 – 23:00 · urgent line 24/7',
   // Where viewing and call-back requests are sent (POST, JSON). Leave empty to keep them in the browser only.
   // For example a Formspree / Make / your own server URL. Do not put a Telegram bot token here: this file is public.
-  inbox: '',
+  inbox: '/api/site?a=lead', // the server saves the request and sends it to the admins' Telegram
   // shown on the About page only when filled in
   address: '',
   licence: '',
@@ -332,7 +334,7 @@ export const SOLD = [
   { title: 'Villa, Mirzo Ulugbek', coords: [41.3398, 69.3352], price: 1750000, when: '2026-11' },
 ];
 // Your live address (e.g. 'https://oltin.uz'). Used for link previews in Telegram/Instagram and the sitemap.
-export const SITE = { url: '' };
+export const SITE = { url: 'https://oltin-rose.vercel.app' };
 export const HERO_LISTING = 'chorvoq-cascade-house';
 
 // ---------- owner accounts, plans and payment ----------
