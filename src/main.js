@@ -716,8 +716,8 @@ function initChrome() {
     const k = Math.min(1, Math.max(0, (scrollY - heroHold()) / innerHeight));
     const e = 1 - (1 - k) ** 2;
     top.style.setProperty('--recede', e.toFixed(4));
-    // phones: the moving night sky pauses as soon as you scroll on, so the page moves smoothly
-    hero && (hero.covered = PHONE ? k > 0.03 : k >= 0.999);
+    // the moving night sky pauses once you scroll on (it is fading under the next panel anyway), so the page moves smoothly
+    hero && (hero.covered = k > (PHONE ? 0.03 : 0.2));
   };
   addEventListener('scroll', () => raf || (raf = requestAnimationFrame(recede)), { passive: true });
   recede();

@@ -24,7 +24,7 @@ export function initBuild3D(section, host) {
   canvas.className = 'build-3d';
   const phone = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !phone, powerPreference: 'high-performance' });
-  const maxDpr = Math.min(devicePixelRatio || 1, phone ? 1.1 : 1.5);
+  const maxDpr = Math.min(devicePixelRatio || 1, phone ? 1.1 : 1.25);
   let dpr = maxDpr;
   renderer.setPixelRatio(dpr);
   renderer.shadowMap.enabled = true;

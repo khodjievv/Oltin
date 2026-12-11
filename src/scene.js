@@ -494,7 +494,7 @@ export class PhotoScene {
     // a hidden host (another page is showing) still gets a sensible size
     const r = b.width ? b : { width: innerWidth, height: Math.max(innerHeight, 680) };
     // phones: a softer canvas (their screens are 3x) keeps scrolling smooth
-    const dpr = Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 1.25 : 1.75);
+    const dpr = Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 1.25 : 1.5);
     this.canvas.width = Math.round(r.width * dpr);
     this.canvas.height = Math.round(r.height * dpr);
     this.gl?.viewport(0, 0, this.canvas.width, this.canvas.height);

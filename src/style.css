@@ -1348,8 +1348,6 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .btn-line { --lq: var(--ink); --lq-ink: #fff; }
 :is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .adm, .my-head, .bal-card, .bal-gate) .btn-ghost { --lq: var(--ink); --lq-ink: #fff; }
 /* the main calls to action breathe softly while they wait */
-.btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: fxBreathe 2.8s ease-in-out infinite; }
-@keyframes fxBreathe { 50% { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 0 0 7px rgba(201, 164, 92, 0.18); } }
 
 /* text links: the underline drops away and turns clay */
 .link { transition: text-underline-offset 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), text-decoration-color 0.25s; }
@@ -1387,11 +1385,12 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .topup-custom input { width: 180px; min-height: 46px; padding: 0 12px; border: 0; background: transparent; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .topup-custom .price-in b { display: grid; place-items: center; padding: 0 12px; border-left: 1px solid var(--line); font-size: 13px; color: var(--ink); }
 
-/* ---------- phones: lighter effects so scrolling stays smooth ---------- */
+/* ---------- smooth scrolling everywhere: only cheap (transform / opacity) effects move while you scroll ---------- */
+.stack > .hero { border-radius: 0; will-change: auto; }
+.hdr.solid, body.plain .hdr { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(245, 241, 235, 0.98); }
+@keyframes lift-in { from { transform: translateY(60px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+/* the main buttons stop their glowing pulse (it repainted the page every frame); hover still fills them with liquid */
+.btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: none; }
 @media (max-width: 760px), (pointer: coarse) {
-  .stack > .hero { border-radius: 0; will-change: auto; }
-  .hdr.solid, body.plain .hdr { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(245, 241, 235, 0.98); }
-  @keyframes lift-in { from { transform: translateY(60px); opacity: 0.4; } to { transform: none; opacity: 1; } }
   .life-hero img { animation: none; }
-  .btn-green.big, .plan.plus .btn, .bal-gate .btn-green { animation: none; }
 }
