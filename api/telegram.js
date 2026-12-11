@@ -20,7 +20,7 @@
 //   FIREBASE_SERVICE_ACCOUNT already set for sign-in; lets the bot remember chats and see owners' listings
 import { FLY_VIDEOS, PROPERTIES, UZS_RATE, VIDEO_TOURS, photoUrl } from '../src/data.js';
 import { BLOCKED, admin, checkCode, cleanEmail, configured, isAdminUser, issueCode, reply, userForEmail, validEmail } from './_otp.js';
-import { PLANS, TOPUP_MAX, credit, getWallet, livePayments, payListing, payPayload, payToken, readPayload } from './_wallet.js';
+import { PLANS, TOPUP_MAX, credit, getWallet, livePayments, payListing, payPayload, provider, providers, readPayload } from './_wallet.js';
 import { leadButtons, leadText, notifyAdmins } from './_notify.js';
 import { SLOTS, X, bookingDays, dayLabel, tashDate } from './_bot-text.js';
 import { morningReport, quickStats } from './_report.js';
@@ -496,14 +496,18 @@ async function sendLoginCode(chat, s) {
 
 // ---------------------------------------------------------------- balance and listings (the same as the website's account page)
 const TOPUPS = [100_000, 500_000, 1_000_000, 5_000_000];
-function sendTopupInvoice(chat, s, amount) {
+// Telegram's lowest card payment is about one US dollar, so the bot asks for at least 15 000 so'm
+const PAY_MIN = 15_000;
+function sendTopupInvoice(chat, s, amount, prov) {
   const x = X[s.lang];
+  const pv = provider(prov);
+  if (!pv) return { ok: false, description: 'no provider ' + prov };
   return tg('sendInvoice', {
     chat_id: chat,
     title: x.payTitle,
-    description: x.payDesc(money(amount)),
-    payload: payPayload(s.uid, amount), // signed: who gets the money and how much
-    provider_token: payToken(),
+    description: x.payDesc(money(amount)) + (pv.test ? ' (TEST)' : ''),
+    payload: payPayload(s.uid, amount, pv.key), // signed: who gets the money, how much, through whom
+    provider_token: pv.token,
     currency: 'UZS',
     prices: [{ label: x.payTitle, amount: amount * 100 }], // in tiyin
     photo_url: `${SITE()}/og.jpg`,
@@ -511,11 +515,25 @@ function sendTopupInvoice(chat, s, amount) {
     photo_height: 630,
   });
 }
+/** an amount is chosen: straight to the invoice, or first "Click or Payme?" when both are connected */
+async function payAmount(chat, s, amount) {
+  const x = X[s.lang];
+  const list = providers();
+  if (!list.length) return tg('sendMessage', { chat_id: chat, text: x.payOff, reply_markup: { inline_keyboard: [[{ text: x.siteBtn, url: `${SITE()}/#/account` }]] } });
+  if (list.length > 1) {
+    return tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.payWith(money(amount)), reply_markup: { inline_keyboard: [list.map((p) => ({ text: p.name + (p.test ? ' 🧪' : ''), callback_data: `pv:${p.key}:${amount}` }))] } });
+  }
+  const r = await sendTopupInvoice(chat, s, amount, list[0].key);
+  if (!r.ok) {
+    console.error('invoice', r.description);
+    await say(chat, x.topupFail);
+  }
+}
 
 // ---- Telegram payments: the last check before the card is charged, then the money arrives
 async function preCheckout(q) {
   const p = readPayload(q.invoice_payload);
-  const ok = !!p && q.currency === 'UZS' && q.total_amount === p.amount * 100 && !!payToken();
+  const ok = !!p && q.currency === 'UZS' && q.total_amount === p.amount * 100 && !!provider(p.prov);
   let exists = false;
   if (ok) exists = await admin().auth.getUser(p.uid).then(() => true, () => false);
   const lang = (await load(q.from.id).catch(() => ({}))).lang || langOf(q.from.language_code);
@@ -529,8 +547,8 @@ async function paymentDone(chat, s, sp) {
     await notifyAdmins(`⚠️ Payment needs a manual check: ${esc(String(sp.total_amount / 100))} ${esc(sp.currency)}, Telegram id <code>${esc(sp.telegram_payment_charge_id)}</code>`);
     return;
   }
-  const test = !livePayments();
-  const r = await credit(p.uid, p.amount, { method: test ? 'test-card' : 'card', via: 'telegram', ref: `tg_${sp.telegram_payment_charge_id}` });
+  const test = provider(p.prov)?.test ?? false;
+  const r = await credit(p.uid, p.amount, { method: `${p.prov}${test ? '-test' : ''}`, via: 'telegram', ref: `tg_${sp.telegram_payment_charge_id}` });
   if (r.duplicate) return;
   await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.payGot(money(p.amount), money(r.balance)) });
   await notifyAdmins(`💳 ${test ? 'Test payment' : 'Payment'}: <b>${money(p.amount)}</b> · ${esc(s.email || p.uid)}\nProvider id: <code>${esc(sp.provider_payment_charge_id || '-')}</code>`).catch(() => {});
@@ -1006,22 +1024,34 @@ async function handle(update) {
       if (s.auth?.email && !BLOCKED.has(s.auth.email)) await sendLoginCode(chat, s);
       return save(chat, s);
     }
-    if (data === 'tp' || data.startsWith('tp:')) {
+    if (data === 'tp' || data.startsWith('tp:') || data.startsWith('pv:')) {
       // top-up with a real card: Telegram's own payment form (Click / Payme); the card never reaches us
       if (!s.uid) return say(chat, x.needLogin);
-      if (!payToken()) return tg('sendMessage', { chat_id: chat, text: x.payOff, reply_markup: { inline_keyboard: [[{ text: x.siteBtn, url: `${SITE()}/#/account` }]] } });
+      if (!providers().length) return tg('sendMessage', { chat_id: chat, text: x.payOff, reply_markup: { inline_keyboard: [[{ text: x.siteBtn, url: `${SITE()}/#/account` }]] } });
       if (data === 'tp') {
         const rows = [TOPUPS.slice(0, 2), TOPUPS.slice(2)].map((r) => r.map((a) => ({ text: money(a), callback_data: `tp:${a}` })));
+        rows.push([{ text: x.payOther, callback_data: 'tp:other' }]);
         return tg('sendMessage', { chat_id: chat, text: x.payPick + (livePayments() ? '' : x.payTest), parse_mode: 'HTML', reply_markup: { inline_keyboard: rows } });
+      }
+      if (data === 'tp:other') {
+        s.payAsk = Date.now();
+        await tg('sendMessage', { chat_id: chat, parse_mode: 'HTML', text: x.payAsk(money(PAY_MIN), money(TOPUP_MAX)) });
+        return save(chat, s);
+      }
+      if (data.startsWith('pv:')) {
+        const [, prov, a] = data.split(':');
+        const amount = +a;
+        if (!Number.isInteger(amount) || amount < PAY_MIN || amount > TOPUP_MAX) return;
+        const r = await sendTopupInvoice(chat, s, amount, prov);
+        if (!r.ok) {
+          console.error('invoice', r.description);
+          await say(chat, x.topupFail);
+        }
+        return;
       }
       const amount = +data.slice(3);
       if (!TOPUPS.includes(amount)) return;
-      const r = await sendTopupInvoice(chat, s, amount);
-      if (!r.ok) {
-        console.error('invoice', r.description);
-        await say(chat, x.topupFail);
-      }
-      return;
+      return payAmount(chat, s, amount);
     }
     if (data.startsWith('pl:')) {
       if (!s.uid) return say(chat, x.needLogin);
@@ -1227,6 +1257,22 @@ async function handle(update) {
   if (s.auth && !voice) {
     if (await authStep(chat, msg, s, text)) return save(chat, s);
   }
+  // the amount typed after "Other amount"
+  if (s.payAsk) {
+    if (Date.now() - s.payAsk > 15 * 60e3 || text.startsWith('/') || voice) s.payAsk = null;
+    else if (text) {
+      const x = X[s.lang];
+      const digits = text.replace(/[\s_.,']/g, '').replace(/(so['‘’`]?m|sum|сум|uzs)$/i, '');
+      const amount = /^\d{1,9}$/.test(digits) ? Number(digits) : NaN;
+      if (!(amount >= PAY_MIN && amount <= TOPUP_MAX)) {
+        await say(chat, x.payBadAmount(money(PAY_MIN), money(TOPUP_MAX)));
+        return save(chat, s);
+      }
+      s.payAsk = null;
+      await save(chat, s);
+      return payAmount(chat, s, amount);
+    }
+  }
   const cmd = (text.match(/^\/([a-z_]+)/i)?.[1] || '').toLowerCase();
   const x = X[s.lang];
   if (cmd === 'login' || cmd === 'signin' || /^\/start\s+login\b/.test(text)) {
@@ -1243,6 +1289,7 @@ async function handle(update) {
   }
   if (cmd === 'cancel') {
     s.auth = null;
+    s.payAsk = null;
     s.pending = null;
     await say(chat, x.cancel, { reply_markup: { remove_keyboard: true } });
     return save(chat, s);

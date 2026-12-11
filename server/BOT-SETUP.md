@@ -79,8 +79,14 @@ is signed so its amount and receiver can't be changed.
 2. Pick **Click** or **Payme** (Uzbekistan).
    - First choose the **test** version (for example "Click Test"). BotFather gives a token with `:TEST:` in it.
    - For real money, connect the **live** version. Click or Payme will ask you for a merchant contract.
-3. Vercel → oltin → Settings → Environment Variables → add `TELEGRAM_PAYMENT_TOKEN` = that token (type **Sensitive**),
-   then Deployments → ⋯ on the latest → **Redeploy**.
+3. Vercel → oltin → Settings → Environment Variables → add the token (type **Sensitive**):
+   - Click: `TELEGRAM_PAYMENT_TOKEN_CLICK`
+   - Payme: `TELEGRAM_PAYMENT_TOKEN_PAYME`
+
+   Add one or both. With both, the client picks "Click" or "Payme" after choosing the amount.
+   Then Deployments → ⋯ on the latest → **Redeploy**.
+
+Clients can pick 100 000, 500 000, 1 000 000 or 5 000 000 so'm, or tap **✏️ Other amount** and type any amount from 15 000 to 50 000 000 so'm.
 
 With a test token the bot says "Test mode: no real money is charged", and the website's demo card still works.
 With a live token the website's demo card switches off by itself and sends people to the bot for card top-ups.

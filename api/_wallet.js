@@ -13,10 +13,15 @@ export const TOPUP_MIN = 10_000;
 export const TOPUP_MAX = 50_000_000;
 export const BALANCE_MAX = 500_000_000;
 export const fail = (status, error, extra) => Object.assign(new Error(error), { status, extra });
-// Real card payments go through Telegram's own payment form (Click or Payme, connected in @BotFather).
-// TELEGRAM_PAYMENT_TOKEN holds that provider token; a test token contains ":TEST:".
-export const payToken = () => (process.env.TELEGRAM_PAYMENT_TOKEN || '').trim();
-export const livePayments = () => !!payToken() && !payToken().includes(':TEST:');
+// Real card payments go through Telegram's own payment form, connected in @BotFather → Payments.
+// One token per provider (a test token contains ":TEST:"); the client picks one when there are several.
+const PROVIDER_ENV = [['click', 'Click', 'TELEGRAM_PAYMENT_TOKEN_CLICK'], ['payme', 'Payme', 'TELEGRAM_PAYMENT_TOKEN_PAYME'], ['card', '💳 Card', 'TELEGRAM_PAYMENT_TOKEN']];
+export const isTestToken = (t) => String(t).includes(':TEST:');
+export const providers = () =>
+  PROVIDER_ENV.map(([key, name, env]) => ({ key, name, token: (process.env[env] || '').trim() })).filter((p) => p.token).map((p) => ({ ...p, test: isTestToken(p.token) }));
+export const provider = (key) => providers().find((p) => p.key === key) || null;
+export const payToken = () => providers()[0]?.token || '';
+export const livePayments = () => providers().some((p) => !p.test);
 // demo top-ups (the website's demo card) close by themselves once real payments are live:
 // otherwise anyone could add free money that then pays for real listings
 export const demoTopupOpen = () => process.env.DEMO_TOPUP !== 'off' && !livePayments();
@@ -101,19 +106,19 @@ export async function credit(uid, amount, { method, via, ref, by } = {}) {
 // An invoice's payload says who is paying and how much, signed so that nobody can change it on the way.
 const payKey = () => crypto.createHmac('sha256', process.env.TELEGRAM_WEBHOOK_SECRET || process.env.TELEGRAM_BOT_TOKEN || 'oltin').update('pay').digest();
 const signPay = (body) => crypto.createHmac('sha256', payKey()).update(body).digest('base64url').slice(0, 22);
-export function payPayload(uid, amount) {
-  const body = `t1|${uid}|${amount}|${Date.now().toString(36)}`;
+export function payPayload(uid, amount, prov) {
+  const body = `t2|${uid}|${amount}|${Date.now().toString(36)}|${prov}`;
   return `${body}|${signPay(body)}`;
 }
-/** checks an invoice payload; returns { uid, amount } or null */
+/** checks an invoice payload; returns { uid, amount, prov } or null */
 export function readPayload(payload, maxAgeMs = 2 * DAY) {
   const parts = String(payload || '').split('|');
-  if (parts.length !== 5 || parts[0] !== 't1') return null;
-  const body = parts.slice(0, 4).join('|');
+  if (parts.length !== 6 || parts[0] !== 't2') return null;
+  const body = parts.slice(0, 5).join('|');
   const sig = signPay(body);
-  if (sig.length !== parts[4].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[4]))) return null;
+  if (sig.length !== parts[5].length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(parts[5]))) return null;
   const amount = Number(parts[2]);
   const at = parseInt(parts[3], 36);
   if (!Number.isInteger(amount) || amount < TOPUP_MIN || amount > TOPUP_MAX || !(Date.now() - at < maxAgeMs)) return null;
-  return { uid: parts[1], amount };
+  return { uid: parts[1], amount, prov: parts[4] };
 }
