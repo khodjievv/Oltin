@@ -171,7 +171,7 @@ async function allHomes() {
     beds: p.beds, baths: p.baths, levels: p.levels, year: p.year, status: p.status, description: p.description,
     features: p.features || [], featured: !!p.featured, mountains: !!p.model?.mountains, coords: p.coords,
     photo: abs(photoUrl(p.photos?.[0] || '', 1200)), photos: (p.photos || []).map((x) => abs(photoUrl(x, 1280))),
-    url: `${SITE()}/h/${p.id}.html`, app: `${SITE()}/?tg=1&home=${p.id}`, has3d: true,
+    url: `${SITE()}/h/${p.id}.html`, app: `${SITE()}/app.html?home=${p.id}`, has3d: true,
   }));
   return [...ours, ...(await ownerListings())];
 }
@@ -742,6 +742,16 @@ async function handle(update) {
     await say(chat, T[s.lang].voice);
     return;
   }
+  const deep = text.match(/^\/start\s+want_([\w-]{1,60})/);
+  if (deep) {
+    s.want = deep[1];
+    if (s.contact?.phone) {
+      await sendLead(s, from, { phone: s.contact.phone, name: s.contact.name, home_id: s.want });
+      await say(chat, T[s.lang].thanks);
+    } else await say(chat, T[s.lang].askPhone, phoneKeyboard(s.lang));
+    s.history.push({ role: 'assistant', content: `[client asked for a viewing of ${s.want} from the 3D app]` });
+    return save(chat, s);
+  }
   if (/^\/start\b/.test(text)) {
     const fresh = { history: [], lang: s.lang, contact: s.contact };
     await say(chat, T[s.lang].start);
@@ -852,7 +862,7 @@ export default async function handler(req, res) {
       const r = await tg('setMyName', { name: q.get('name').slice(0, 64) });
       name = r.ok ? q.get('name').slice(0, 64) : r.description;
     }
-    const menu = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Oltin 3D', web_app: { url: `${SITE()}/?tg=1` } } });
+    const menu = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Oltin 3D', web_app: { url: `${SITE()}/app.html` } } });
     const me = await tg('getMe', {});
     return reply(res, hook.ok ? 200 : 502, { name, avatar, menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }

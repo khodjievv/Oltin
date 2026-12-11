@@ -1,0 +1,76 @@
+/* Oltin 3D: the Telegram mini app (app.html) */
+:root {
+  --bg: #0f1f17;
+  --card: #18302a;
+  --line: rgba(255, 255, 255, 0.09);
+  --ink: #f7f3ec;
+  --mute: #a9b5ac;
+  --lime: #d4e88a;
+  --green: #1d3b2f;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'Inter Tight', system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { background: var(--bg); color: var(--ink); font: 15px/1.4 var(--sans); -webkit-font-smoothing: antialiased; }
+body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+
+.a-top { position: sticky; top: 0; z-index: 5; background: linear-gradient(var(--bg) 78%, rgba(15, 31, 23, 0)); padding: 14px 16px 12px; }
+.a-brand { display: flex; align-items: center; gap: 8px; color: var(--lime); }
+.a-brand svg { width: 26px; height: 26px; }
+.a-brand b { font: italic 28px/1 var(--serif); color: var(--ink); font-weight: 400; }
+.a-brand span { font-size: 11px; letter-spacing: 0.18em; border: 1px solid currentColor; border-radius: 20px; padding: 2px 8px; margin-left: 2px; }
+.a-tabs { display: flex; gap: 8px; margin-top: 12px; overflow-x: auto; scrollbar-width: none; }
+.a-tabs::-webkit-scrollbar { display: none; }
+.a-tabs button { flex: none; padding: 8px 14px; border-radius: 30px; background: var(--card); color: var(--mute); font-size: 14px; border: 1px solid var(--line); }
+.a-tabs button.on { background: var(--lime); color: var(--green); font-weight: 600; border-color: var(--lime); }
+.a-tabs small { opacity: 0.7; margin-left: 4px; }
+
+.a-list { display: grid; gap: 18px; padding: 4px 14px; }
+.a-card { background: var(--card); border-radius: 22px; overflow: hidden; border: 1px solid var(--line); }
+.a-ph { position: relative; }
+.a-ph .strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; aspect-ratio: 4 / 3; }
+.a-ph .strip::-webkit-scrollbar { display: none; }
+.a-ph img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; background: #22392f; }
+.a-ph .dots { position: absolute; bottom: 10px; left: 0; right: 0; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
+.a-ph .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.45); transition: 0.2s; }
+.a-ph .dots i.on { background: #fff; width: 16px; border-radius: 4px; }
+.a-ph .tag { position: absolute; top: 12px; left: 12px; background: rgba(15, 31, 23, 0.72); backdrop-filter: blur(6px); padding: 5px 10px; border-radius: 20px; font-size: 12px; }
+.a-ph .go3d { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 6px; padding: 9px 14px; border-radius: 30px; background: var(--lime); color: var(--green); font-weight: 600; font-size: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.a-ph .go3d svg { width: 16px; height: 16px; }
+.a-info { padding: 14px 16px 16px; }
+.a-info h3 { font: italic 26px/1.1 var(--serif); font-weight: 400; }
+.a-info .where { color: var(--mute); font-size: 13px; margin-top: 3px; }
+.a-info .price { display: flex; align-items: baseline; gap: 8px; margin-top: 10px; }
+.a-info .price b { font-size: 20px; color: var(--lime); }
+.a-info .price small { color: var(--mute); font-size: 12px; }
+.a-info .specs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; color: var(--mute); font-size: 13px; }
+.a-info p { margin-top: 10px; font-size: 14px; color: #d9dfd9; }
+.a-acts { display: flex; gap: 8px; margin-top: 14px; }
+.a-acts button { flex: 1; padding: 11px 10px; border-radius: 14px; font-weight: 600; font-size: 14px; }
+.a-acts .b3d { background: var(--ink); color: var(--green); }
+.a-book { background: var(--green); color: var(--ink); border: 1px solid var(--lime) !important; }
+
+/* full-screen 3D */
+.v3 { position: fixed; inset: 0; z-index: 20; background: #8f8a80; }
+.v3 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.v3-load { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center; background: var(--bg); color: var(--mute); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; transition: opacity 0.6s; z-index: 2; }
+.v3-load i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(212, 232, 138, 0.25); border-top-color: var(--lime); animation: spin 0.9s linear infinite; }
+.v3-load.done { opacity: 0; pointer-events: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.v3-head { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: calc(12px + env(safe-area-inset-top)) 14px 24px; background: linear-gradient(rgba(10, 20, 15, 0.7), rgba(10, 20, 15, 0)); z-index: 3; }
+.v3-x { width: 38px; height: 38px; border-radius: 50%; background: rgba(15, 31, 23, 0.75); font-size: 24px; line-height: 1; flex: none; }
+.v3-head b { display: block; font: italic 22px/1.1 var(--serif); font-weight: 400; }
+.v3-head small { color: #dfe5df; font-size: 12px; }
+.v3-modes { position: absolute; top: calc(70px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; padding: 3px; border-radius: 30px; background: rgba(15, 31, 23, 0.75); z-index: 3; }
+.v3-modes button { padding: 7px 14px; border-radius: 30px; font-size: 13px; color: var(--mute); }
+.v3-modes button.on { background: var(--lime); color: var(--green); font-weight: 600; }
+.v3-foot { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 14px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(10, 20, 15, 0), rgba(10, 20, 15, 0.8)); display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; z-index: 3; }
+.v3-time b { display: block; font-size: 16px; }
+.v3-time span { color: var(--mute); font-size: 12px; }
+.v3-foot input { width: 100%; accent-color: var(--lime); }
+.v3-foot .a-book { grid-column: 1 / -1; padding: 12px; border-radius: 14px; font-weight: 600; }
+.v3-lv { position: absolute; top: calc(118px + env(safe-area-inset-top)); left: 0; right: 0; display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; padding: 0 14px; z-index: 3; }
+.v3-lv button { padding: 6px 11px; border-radius: 20px; background: rgba(15, 31, 23, 0.75); font-size: 12px; color: var(--mute); text-align: center; line-height: 1.15; }
+.v3-lv button small { display: block; font-size: 10px; opacity: 0.8; }
+.v3-lv button.on { background: var(--ink); color: var(--green); font-weight: 600; }
