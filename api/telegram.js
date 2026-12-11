@@ -9,24 +9,31 @@
 //
 // Secrets (Vercel → Project → Settings → Environment Variables), never in the site's code:
 //   TELEGRAM_BOT_TOKEN       from @BotFather
-//   GEMINI_API_KEY           free, from aistudio.google.com/apikey  (or OPENAI_API_KEY from platform.openai.com)
+//   GEMINI_API_KEY           free AI, from aistudio.google.com/apikey
+//   GROQ_API_KEY             optional second free AI, from console.groq.com/keys (used when Gemini is busy or over its limit)
+//   OPENAI_API_KEY           optional paid AI, from platform.openai.com
+//   With no AI key at all, or when every AI is down, the bot still works: it uses the site's own home finder (api/_finder.js).
 //   TELEGRAM_WEBHOOK_SECRET  any long random text you make up (letters, digits, _ and -); guards the webhook
 //   TELEGRAM_ADMIN_CHAT      your chat id (or a group's, negative): where client requests go. Optional but recommended.
-//   AI_MODEL                 optional: default gemini-flash-latest with Gemini, gpt-4o-mini with OpenAI
+//   GEMINI_MODEL / GROQ_MODEL / OPENAI_MODEL   optional model names (defaults below)
 //   SITE_URL                 optional, default https://oltin-rose.vercel.app
 //   FIREBASE_SERVICE_ACCOUNT already set for sign-in; lets the bot remember chats and see owners' listings
 import { PROPERTIES, UZS_RATE, photoUrl } from '../src/data.js';
 import { admin, reply } from './_otp.js';
+import { rank, understand } from './_finder.js';
 
 export const config = { maxDuration: 60 };
 
 const env = (k, d = '') => (process.env[k] || d).trim();
 const SITE = () => env('SITE_URL', 'https://oltin-rose.vercel.app').replace(/\/$/, '');
-// Gemini (free tier) or OpenAI: both speak the same chat-completions format
-const AI = () =>
-  env('GEMINI_API_KEY')
-    ? { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: env('GEMINI_API_KEY'), model: env('AI_MODEL', 'gemini-flash-latest') }
-    : { url: 'https://api.openai.com/v1/chat/completions', key: env('OPENAI_API_KEY'), model: env('AI_MODEL', env('OPENAI_MODEL', 'gpt-4o-mini')) };
+// The AIs to try, in order. All speak the same chat-completions format; free ones first.
+const AIS = () =>
+  [
+    { name: 'gemini', key: env('GEMINI_API_KEY'), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: env('GEMINI_MODEL', 'gemini-flash-latest') },
+    { name: 'groq', key: env('GROQ_API_KEY'), url: 'https://api.groq.com/openai/v1/chat/completions', model: env('GROQ_MODEL', 'openai/gpt-oss-120b') },
+    { name: 'openai', key: env('OPENAI_API_KEY'), url: 'https://api.openai.com/v1/chat/completions', model: env('OPENAI_MODEL', 'gpt-4o-mini') },
+  ].filter((a) => a.key);
+const down = new Map(); // an AI that just failed is skipped for a few minutes
 const HISTORY = 20; // messages remembered per chat
 const MAX_CARDS = 4; // homes shown at once
 
@@ -138,7 +145,8 @@ async function allHomes() {
   const ours = PROPERTIES.map((p) => ({
     id: p.id, title: p.title, type: p.type, district: p.district, price: p.price, area: p.area, plot: p.plot || 0,
     beds: p.beds, baths: p.baths, levels: p.levels, year: p.year, status: p.status, description: p.description,
-    features: p.features || [], photo: abs(photoUrl(p.photos?.[0] || '', 1200)), url: `${SITE()}/h/${p.id}.html`,
+    features: p.features || [], featured: !!p.featured, mountains: !!p.model?.mountains,
+    photo: abs(photoUrl(p.photos?.[0] || '', 1200)), url: `${SITE()}/h/${p.id}.html`,
   }));
   return [...ours, ...(await ownerListings())];
 }
@@ -286,17 +294,30 @@ Catalogue (id | title | type | district | price | area | ... ):
 ${catalogue(homes)}`;
 }
 
-async function openai(messages) {
-  const ai = AI();
-  const r = await fetch(ai.url, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${ai.key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: ai.model, messages, tools: TOOLS, temperature: 0.5, max_tokens: 800 }),
-  });
-  let j = await r.json().catch(() => ({}));
-  if (Array.isArray(j)) j = j[0] || {}; // Gemini sometimes wraps errors in a list
-  if (!r.ok) throw new Error(`ai ${r.status}: ${j.error?.message || ''}`);
-  return j.choices[0].message;
+/** ask the first AI that answers; throws only when every AI failed */
+async function ai(messages) {
+  const list = AIS();
+  const ready = list.filter((a) => !(down.get(a.name) > Date.now()));
+  let last = new Error(list.length ? 'every AI is resting after an error' : 'no AI configured');
+  for (const a of ready) {
+    try {
+      const r = await fetch(a.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${a.key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: a.model, messages, tools: TOOLS, temperature: 0.5, max_tokens: 800 }),
+        signal: AbortSignal.timeout(25_000),
+      });
+      let j = await r.json().catch(() => ({}));
+      if (Array.isArray(j)) j = j[0] || {}; // Gemini sometimes wraps errors in a list
+      if (!r.ok || !j.choices?.[0]?.message) throw new Error(`${r.status} ${j.error?.message || ''}`.trim());
+      return j.choices[0].message;
+    } catch (e) {
+      console.error('ai', a.name, e.message);
+      down.set(a.name, Date.now() + (/429|quota|rate/i.test(e.message) ? 10 : 2) * 60_000);
+      last = e;
+    }
+  }
+  throw last;
 }
 
 /** one client message in, the AI's replies and cards out */
@@ -308,7 +329,7 @@ async function converse(chat, from, s, userText) {
   const shown = [];
   let asked = false;
   for (let step = 0; step < 4; step++) {
-    const m = await openai(messages);
+    const m = await ai(messages);
     messages.push(m);
     const calls = m.tool_calls || [];
     if (m.content?.trim() && !calls.length) {
@@ -348,6 +369,69 @@ async function converse(chat, from, s, userText) {
   if (asked) await say(chat, T[s.lang].askPhone, phoneKeyboard(s.lang));
   s.history.push({ role: 'assistant', content: shown.length ? `[showed cards: ${shown.join(', ')}]` : '…' });
 }
+// ---------------------------------------------------------------- without AI: the site's home finder
+const F = {
+  en: {
+    found: 'Here are the best matches:', none: 'Nothing fits all of that exactly. These are the closest:', more: 'A few more options:', noMore: 'That’s every home that fits. Want to change the budget, type or area?',
+    hi: 'Hello! Tell me what you’re looking for: a villa, penthouse or mansion, the area, your budget or the number of bedrooms.',
+    thanks: 'You’re welcome! Anything else I can find for you?',
+    huh: 'Tell me what you’re looking for, for example: “villa with a pool under $3M” or “4 bedrooms in Yunusabad”.',
+    agent: 'Would you like an agent to call you? Tap the button below or type your phone number.',
+  },
+  ru: {
+    found: 'Вот лучшие варианты:', none: 'Точного совпадения нет, вот самые близкие:', more: 'Ещё варианты:', noMore: 'Это все подходящие дома. Изменим бюджет, тип или район?',
+    hi: 'Здравствуйте! Напишите, что ищете: вилла, пентхаус или особняк, район, бюджет или число спален.',
+    thanks: 'Пожалуйста! Подобрать что-нибудь ещё?',
+    huh: 'Напишите, что ищете, например: «вилла с бассейном до $3 млн» или «4 спальни в Юнусабаде».',
+    agent: 'Хотите, чтобы агент вам позвонил? Нажмите кнопку ниже или напишите номер.',
+  },
+  uz: {
+    found: 'Mana eng mos variantlar:', none: 'Aynan mos uy yo‘q, mana eng yaqinlari:', more: 'Yana variantlar:', noMore: 'Mos uylarning hammasi shu. Byudjet, tur yoki hududni o‘zgartiramizmi?',
+    hi: 'Assalomu alaykum! Nima qidiryapsiz: villa, penthaus yoki qasr, hudud, byudjet yoki xonalar soni?',
+    thanks: 'Arzimaydi! Yana nimadir topib beraymi?',
+    huh: 'Nima qidirayotganingizni yozing, masalan: “basseynli villa 3 mln $ gacha” yoki “Yunusobodda 4 xonali”.',
+    agent: 'Agent sizga qo‘ng‘iroq qilsinmi? Pastdagi tugmani bosing yoki raqamingizni yozing.',
+  },
+};
+async function offline(chat, from, s, text) {
+  const f = F[s.lang];
+  const homes = await allHomes();
+  const key = (o) => JSON.stringify(Object.entries(o || {}).filter(([, v]) => v != null && !(Array.isArray(v) && !v.length)).sort());
+  const before = key(s.find);
+  const w = understand(text, { ...(s.find || {}), feats: s.find?.feats || [] });
+  s.find = { ...w, feats: [...w.feats] };
+  const learned = key(s.find) !== before;
+  s.history.push({ role: 'user', content: text.slice(0, 2000) });
+  const note = (t) => s.history.push({ role: 'assistant', content: t });
+  const show = async (list, intro) => {
+    await say(chat, intro);
+    for (const h of list) await showHome(chat, h, s.lang);
+    s.seen = [...new Set([...(s.seen || []), ...list.map((h) => h.id)])].slice(-30);
+    note(`${intro} [showed cards: ${list.map((h) => h.id).join(', ')}]`);
+  };
+  if (s.contact && /\d{5,}/.test(text.replace(/\D/g, '')) && !learned) {
+    await sendLead(s, from, { ...s.contact, home_id: s.want, wish: text });
+    await say(chat, T[s.lang].thanks, { reply_markup: { remove_keyboard: true } });
+    return note('[request sent to the agent]');
+  }
+  if (!learned) {
+    const t = text.toLowerCase();
+    if (/call|agent|manager|viewing|visit|позвон|звон|агент|менеджер|просмотр|qo.?ng.?iroq|bog.?lan|ko.?rish/i.test(t)) return say(chat, f.agent, phoneKeyboard(s.lang)), note(f.agent);
+    if (/\b(more|other|others|else|next)\b|ещё|еще|друг|дальше|boshqa|yana/i.test(t)) {
+      const r = rank(homes, s.find).map((x) => x.p).filter((h) => !(s.seen || []).includes(h.id)).slice(0, 3);
+      return r.length ? show(r, f.more) : (say(chat, f.noMore), note(f.noMore));
+    }
+    if (/thank|спасибо|rahmat|raxmat/i.test(t)) return say(chat, f.thanks), note(f.thanks);
+    if (/\b(hi|hello|hey)\b|привет|здравств|salom|assalom/i.test(t)) return say(chat, f.hi), note(f.hi);
+    const named = homes.find((h) => t.includes(h.title.toLowerCase()));
+    if (named) return show([named], '🏡');
+    return say(chat, f.huh), note(f.huh);
+  }
+  const r = rank(homes, s.find);
+  const good = r.filter((x) => x.score > 2);
+  await show((good.length ? good : r).slice(0, 3).map((x) => x.p), good.length ? f.found : f.none);
+}
+
 const phoneKeyboard = (lang) => ({
   reply_markup: { keyboard: [[{ text: T[lang].share, request_contact: true }]], resize_keyboard: true, one_time_keyboard: true },
 });
@@ -416,11 +500,18 @@ async function handle(update) {
 
   await tg('sendChatAction', { chat_id: chat, action: 'typing' });
   try {
+    if (!AIS().length) throw new Error('no AI configured');
     await converse(chat, from, s, text);
   } catch (e) {
+    // every AI failed or none is set up: answer with the site's own home finder instead
     console.error('converse', e.message);
-    s.history.pop(); // forget the message that failed, so a retry starts clean
-    await say(chat, T[s.lang].error);
+    if (s.history.at(-1)?.role === 'user') s.history.pop();
+    try {
+      await offline(chat, from, s, text);
+    } catch (e2) {
+      console.error('offline', e2.message);
+      await say(chat, T[s.lang].error);
+    }
   }
   await save(chat, s);
 }
@@ -450,7 +541,6 @@ async function readJson(req) {
 export default async function handler(req, res) {
   const secret = env('TELEGRAM_WEBHOOK_SECRET');
   const missing = ['TELEGRAM_BOT_TOKEN', 'TELEGRAM_WEBHOOK_SECRET'].filter((k) => !env(k));
-  if (!env('GEMINI_API_KEY') && !env('OPENAI_API_KEY')) missing.push('GEMINI_API_KEY');
   if (missing.length) return reply(res, 503, { error: 'not-configured', need: missing });
 
   if (req.method === 'GET') {
@@ -470,7 +560,7 @@ export default async function handler(req, res) {
     }
     await tg('setMyDescription', { description: 'Oltin Residences — find your dream home in Tashkent. Write in Uzbek, Russian or English.' });
     const me = await tg('getMe', {});
-    return reply(res, hook.ok ? 200 : 502, { ai: AI().model, webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
+    return reply(res, hook.ok ? 200 : 502, { ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
