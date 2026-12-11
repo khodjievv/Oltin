@@ -11,7 +11,7 @@
   --sans: 'Inter Tight', system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; }
-html, body { background: var(--bg); color: var(--ink); font: 15px/1.4 var(--sans); -webkit-font-smoothing: antialiased; }
+html, body { overscroll-behavior: none; background: var(--bg); color: var(--ink); font: 15px/1.4 var(--sans); -webkit-font-smoothing: antialiased; }
 body { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 

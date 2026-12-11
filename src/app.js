@@ -27,6 +27,19 @@ const L = {
 
 TG?.ready();
 TG?.expand();
+// swiping down inside the app scrolls the list or turns the 3D model; it must never close the app
+// (Telegram 7.7+; older apps get the overscroll fix below and in app.css)
+try {
+  TG?.disableVerticalSwipes?.();
+} catch {}
+if (TG && !(TG.isVersionAtLeast?.('7.7'))) {
+  // old Telegram: keep the page scrolled 1px from the top, so a downward swipe scrolls instead of closing
+  try { TG.enableClosingConfirmation?.(); } catch {} // a stray swipe asks first instead of closing
+  const nudge = () => { if (window.scrollY < 1) window.scrollTo(0, 1); };
+  document.documentElement.style.minHeight = 'calc(100% + 2px)';
+  addEventListener('touchstart', nudge, { passive: true });
+  addEventListener('scroll', () => { if (window.scrollY < 1) requestAnimationFrame(nudge); }, { passive: true });
+}
 TG?.setHeaderColor?.('#0f1f17');
 TG?.setBackgroundColor?.('#0f1f17');
 
