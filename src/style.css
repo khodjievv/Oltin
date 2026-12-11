@@ -1501,3 +1501,5 @@ html { -webkit-tap-highlight-color: transparent; }
 .dz-home img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 14px; margin-bottom: 6px; }
 .dz-home span { font-size: 13px; color: var(--muted); }
 @media (max-width: 760px) { .dz { padding-top: 96px; } }
+
+.home-film{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#000;margin:0 0 18px;object-fit:cover}

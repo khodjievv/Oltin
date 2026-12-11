@@ -92,7 +92,7 @@ for (const p of PROPERTIES) {
 <div class="facts"><div><b>${p.area.toLocaleString('en-US')} m²</b><span>Living area</span></div>${p.plot ? `<div><b>${p.plot.toLocaleString('en-US')} m²</b><span>Plot</span></div>` : ''}<div><b>${p.beds}</b><span>Bedrooms</span></div><div><b>${p.baths}</b><span>Bathrooms</span></div>${p.levels ? `<div><b>${p.levels}</b><span>Levels</span></div>` : ''}${p.year ? `<div><b>${p.year}</b><span>Year</span></div>` : ''}</div>
 <p>${esc(p.description)}</p>
 ${(p.features || []).length ? `<h2>Features</h2><ul class="f">${p.features.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
-${video ? `<h2>Video tour</h2><video src="${video}" controls playsinline preload="none" poster="${esc(photos[0])}"></video>` : ''}
+${video ? `<h2>Video tour</h2><video src="${video}" controls playsinline preload="none" poster="${esc(VIDEO_TOURS.includes(p.id) && !FLY_VIDEOS[p.id] ? `/video/${p.id}.jpg` : photos[0])}"></video>` : ''}
 <h2>Photos</h2><div class="gal">${photos.map((u, i) => `<img src="${esc(u)}" alt="${esc(p.title)}, photo ${i + 1}" loading="lazy">`).join('')}</div>
 <h2>More homes in Tashkent</h2><div class="more">${others.map((o) => `<a href="/h/${o.id}.html"><img src="${esc(abs(photoUrl(o.photos[0], 700)))}" alt="${esc(o.title)}" loading="lazy"><p><b>${esc(o.title)}</b><br>${esc(o.type)} · ${esc(o.district)} · ${usd(o.price)}</p></a>`).join('')}</div>
 </main>

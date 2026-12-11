@@ -5,7 +5,7 @@
 //   #/lifestyle     cars, chauffeur and services
 //   #/compare       saved homes side by side
 //   #/design        the AI home designer: describe a dream home, see it drawn, then the closest real homes
-import { PROPERTIES, photoUrl, CONTACT, FLY_VIDEOS } from './data.js';
+import { PROPERTIES, photoUrl, CONTACT, FLY_VIDEOS, VIDEO_TOURS } from './data.js';
 import { PhotoScene, SCENES, sceneFor, PHASES } from './scene.js';
 import { t, tl, tDistrict, homes, fromPrice, applyStatic, getLang } from './i18n.js';
 import { floorPlanHTML, bindFloorPlan, slotPicker, sendRequest, shareImage } from './extras.js';
@@ -261,6 +261,8 @@ const PAGES = {
           <div id="fpHost">${floorPlanHTML(p)}</div>
           <h4>${t('home.gallery')}</h4>
           <div class="gallery">${p.photos.map((ph) => `<img src="${photoUrl(ph, 1000)}" alt="" loading="lazy">`).join('')}</div>
+          ${VIDEO_TOURS.includes(p.id) ? `<h4>${{ en: 'Video tour', ru: 'Видео-тур', uz: 'Video sayohat' }[getLang()] || 'Video tour'}</h4>
+          <video class="home-film" src="/video/${p.id}.mp4" poster="/video/${p.id}.jpg" controls playsinline muted preload="none"></video>` : ''}
           <button class="btn btn-line share-btn" type="button" data-share>${t('home.share')} ↗</button>
         </div>
       </section>
