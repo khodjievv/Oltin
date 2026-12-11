@@ -290,7 +290,7 @@ export const FLY_VIDEOS = {
   'chorvoq-cascade-house': 'cascade-house',
 };
 /** homes with a video tour filmed from their 3D model: public/video/<id>.mp4 and <id>.jpg (made by scripts/video-tours.mjs) */
-export const VIDEO_TOURS = [];
+export const VIDEO_TOURS = ['chorvoq-cascade-house', 'qibray-water-pavilion', 'oltin-sky-penthouse', 'yunusabad-glass-villa', 'mirabad-heritage-mansion', 'charvak-lakeside-retreat', 'crown-twist-residence', 'botanical-garden-villa', 'ankhor-riverside-sky', 'durmen-grand-estate', 'yakkasaray-courtyard-villa', 'tashkent-city-crown', 'chimgan-alpine-villa', 'mirabad-embassy-sky'];
 
 export const photoUrl = (id, w = 1600) => (id.startsWith('/') ? id : `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`);
 const PHOTOS = {
