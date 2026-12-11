@@ -21,6 +21,7 @@
 import { PROPERTIES, UZS_RATE, photoUrl } from '../src/data.js';
 import { admin, reply } from './_otp.js';
 import { rank, understand } from './_finder.js';
+import { AVATAR_JPEG } from './_avatar.js';
 
 export const config = { maxDuration: 60 };
 
@@ -835,11 +836,9 @@ export default async function handler(req, res) {
     let avatar = 'unchanged (add &avatar=1 to set it)';
     if (q.get('avatar') === '1') {
       try {
-        const img = await fetch(`${SITE()}/bot-avatar.jpg`);
-        if (!img.ok) throw new Error('bot-avatar.jpg ' + img.status);
         const form = new FormData();
         form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
-        form.append('avatar', new Blob([Buffer.from(await img.arrayBuffer())], { type: 'image/jpeg' }), 'avatar.jpg');
+        form.append('avatar', new Blob([Buffer.from(AVATAR_JPEG, 'base64')], { type: 'image/jpeg' }), 'avatar.jpg');
         const r = await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/setMyProfilePhoto`, { method: 'POST', body: form });
         const j = await r.json().catch(() => ({}));
         avatar = j.ok ? 'set' : j.description || String(r.status);
