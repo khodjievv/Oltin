@@ -703,19 +703,36 @@ function initContact() {
 // ---------- header & reveal ----------
 function initChrome() {
   const hdr = $('#hdr');
-  const onScroll = () => hdr.classList.toggle('solid', scrollY > heroHold() + innerHeight - 80);
-  addEventListener('scroll', onScroll, { passive: true });
+  // the header only changes when it crosses the line, and is checked once per frame (not on every scroll event)
+  let solid = null, hRaf = 0;
+  const onScroll = () => {
+    hRaf = 0;
+    const s = scrollY > heroHold() + innerHeight - 80;
+    if (s !== solid) hdr.classList.toggle('solid', (solid = s));
+  };
+  addEventListener('scroll', () => hRaf || (hRaf = requestAnimationFrame(onScroll)), { passive: true });
   onScroll();
   // aave-style stack: the intro stays put and recedes while the next panel slides up over it
   const top = $('#top');
   top.insertAdjacentHTML('beforeend', '<i class="hero-veil"></i>');
   $$('#pageHome > .choose, #pageHome > .areas, #pageHome > .cars-teaser, #pageHome > .help, #pageHome > .section').forEach((el) => el.classList.add('lift'));
-  let raf = 0;
+  let raf = 0, lastE = -1;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fade = [...top.querySelectorAll(':scope > .hero-copy, :scope > .hero-foot, :scope > .hero-card, :scope > .drag-hint')];
+  const veil = top.querySelector('.hero-veil');
   const recede = () => {
     raf = 0;
     const k = Math.min(1, Math.max(0, (scrollY - heroHold()) / innerHeight));
-    const e = 1 - (1 - k) ** 2;
-    top.style.setProperty('--recede', e.toFixed(4));
+    const e = +(1 - (1 - k) ** 2).toFixed(3);
+    // only transform / opacity are written, straight onto the few moving parts and only when they change:
+    // a CSS variable on the hero made the browser restyle everything inside it on every frame
+    if (e !== lastE) {
+      lastE = e;
+      top.style.transform = still || !e ? '' : `scale(${1 - e * 0.07})`;
+      const o = String(Math.max(0, 1 - e * 1.4));
+      fade.forEach((el) => (el.style.opacity = e ? o : ''));
+      veil.style.opacity = String(e * 0.6);
+    }
     // the moving night sky pauses once you scroll on (it is fading under the next panel anyway), so the page moves smoothly
     hero && (hero.covered = k > (PHONE ? 0.03 : 0.2));
   };
@@ -763,11 +780,19 @@ function init() {
   $('#buildArt').innerHTML = buildSVG();
   initBuild($('#build'));
   // the 3D version replaces the drawing once the section is near (the drawing stays if WebGL is missing)
+  // it is prepared well ahead and only when the phone is idle, so the page never stops mid-scroll
+  let lastScroll = 0;
+  addEventListener('scroll', () => (lastScroll = performance.now()), { passive: true });
+  const idle = (f) => {
+    // wait until the finger has rested for a moment, then use the browser's free time
+    const go = () => (performance.now() - lastScroll < 180 ? setTimeout(go, 120) : window.requestIdleCallback ? requestIdleCallback(f, { timeout: 800 }) : setTimeout(f, 50));
+    go();
+  };
   const bObs = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
     bObs.disconnect();
-    import('./build3d.js').then((m) => m.initBuild3D($('#build'), $('#buildArt'))).catch((err) => console.warn('3D build view unavailable', err));
-  }, { rootMargin: '100% 0px' });
+    idle(() => import('./build3d.js').then((m) => idle(() => m.initBuild3D($('#build'), $('#buildArt')))).catch((err) => console.warn('3D build view unavailable', err)));
+  }, { rootMargin: '300% 0px' });
   bObs.observe($('#build'));
   initButtonFx();
   initTheme();

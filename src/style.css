@@ -673,9 +673,8 @@ body.plain #pageView { padding-top: 80px; }
 @media (max-width: 1280px) { .nav { gap: 18px; } .nav a { font-size: 10px; } }
 
 /* ---------- aave-style stack: the intro recedes as the chooser slides over it ---------- */
-.stack > .hero { position: sticky; top: 0; --recede: 0; transform: scale(calc(1 - var(--recede) * 0.07)); transform-origin: 50% 0; border-radius: calc(var(--recede) * 28px); will-change: transform; }
-.stack > .hero > .hero-copy, .stack > .hero > .hero-foot { opacity: calc(1 - var(--recede) * 1.4); }
-.stack > .hero .hero-veil { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: #0d120f; opacity: calc(var(--recede) * 0.6); }
+.stack > .hero { position: sticky; top: 0; --recede: 0; transform-origin: 50% 0; }
+.stack > .hero .hero-veil { position: absolute; inset: 0; z-index: 6; pointer-events: none; background: #0d120f; opacity: 0; }
 .pick-sec { position: relative; z-index: 4; margin-top: -32px; background: var(--paper); border-radius: 32px 32px 0 0; box-shadow: 0 -30px 60px rgba(13, 18, 15, 0.18); }
 
 /* ---------- chooser: penthouse or villa ---------- */
@@ -732,7 +731,6 @@ body.plain #pageView { padding-top: 80px; }
 .pick { padding-top: clamp(84px, calc(11vh / var(--z)), 110px); gap: clamp(20px, calc(3vh / var(--z)), 36px); }
 .pick-grid { min-height: clamp(420px, calc(calc(100svh / var(--z)) - 300px), 760px); }
 .pick-head h2 { font-size: clamp(36px, 4.4vw, 70px); }
-.stack > .hero > .hero-card, .stack > .hero > .drag-hint { opacity: calc(1 - var(--recede) * 1.4); }
 @media (max-width: 760px) { .pick { padding-top: 64px; } .pick-grid { min-height: 0; } }
 
 /* privacy page */
@@ -1435,3 +1433,29 @@ html[data-theme='night'] .theme-btn .sun { display: block; }
 html[data-theme='night'] .theme-btn .moon { display: none; }
 /* a soft fade while the colours change */
 html.theme-fade, html.theme-fade * { transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease !important; }
+
+/* ================= phones: buttery scrolling =================
+   Frosted-glass blur has to be redrawn on every frame when the picture behind it moves (the live hero,
+   the 3D film), which is what makes a phone stutter. On phones these panels get a solid tint instead,
+   cards slide in without a clipping mask, and listing photos no longer each hold their own layer. */
+@media (max-width: 760px), (pointer: coarse) {
+  .btn-glass, .pill, .drag-hint, .hero-card, .home-facts span, .pick-go i, .v-ctrl button, .timebar.small,
+  .lv-total, .v-map, .walk-hud .wh-bar, .build.is-3d .build-copy, .bh, .bl span {
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .btn-glass { background: rgba(20, 24, 22, 0.42); }
+  .pill { background: rgba(20, 24, 22, 0.4); }
+  .drag-hint { background: rgba(12, 16, 14, 0.55); }
+  .hero-card { background: rgba(250, 247, 242, 0.97); }
+  .home-facts span { background: rgba(12, 16, 14, 0.55); }
+  .pick-go i { background: rgba(20, 24, 22, 0.35); }
+  .build.is-3d .build-copy { background: rgba(250, 247, 241, 0.97); }
+  .bh { background: rgba(12, 18, 26, 0.8); }
+  .bl span { background: rgba(12, 18, 26, 0.82); }
+  .row .ph { will-change: auto; transition: none; }
+  .pick-sec { box-shadow: 0 -12px 30px rgba(13, 18, 15, 0.14); }
+  @supports (animation-timeline: view()) {
+    @keyframes card-in { from { transform: translateY(80px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  }
+}
+html { -webkit-tap-highlight-color: transparent; }

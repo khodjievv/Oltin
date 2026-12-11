@@ -42,7 +42,7 @@ export function initBuild3D(section, host) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff1dc', 3.2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048); // phones: a lighter shadow map, same look at their size
   Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 1, far: 160 });
   sun.shadow.bias = -0.0004;
   scene.add(sun, sun.target);
@@ -663,14 +663,17 @@ export function initBuild3D(section, host) {
   for (const [x, z] of [[-6.5, 8.6], [8.5, 8.6], [-9, 14.2], [11, 14.2], [-12, 0], [11.5, -1.5], [30, 7], [40, 7], [50, 7], [25.5, 0]]) {
     lamps.push(box(0.08, 1.1, 0.08, M.dark, x, 0, z), box(0.22, 0.2, 0.22, M.lamp, x, 1.1, z));
   }
-  const lampLights = [[-6.5, 8.6], [8.5, 8.6], [-12, 0], [25.5, 0], [36, 7]].map(([x, z]) => {
+  // phones get fewer real lights (each one costs every pixel); the glowing lamp heads and windows still show
+  const lampSpots = [[-6.5, 8.6], [8.5, 8.6], [-12, 0], [25.5, 0], [36, 7]];
+  const lampLights = (phone ? lampSpots.slice(0, 2) : lampSpots).map(([x, z]) => {
     const l = new THREE.PointLight('#ffc477', 0, 11, 2);
     l.position.set(x, 1.4, z);
     scene.add(l);
     return l;
   });
-  const roomLights = [[-2, y1 + 2.2, 0], [4, y1 + 2.2, 0], [-4, y2 + 2.2, 0], [4, y2 + 2.2, 0]].map((q) => {
-    const l = new THREE.PointLight('#ffcf96', 0, 14, 2);
+  const roomSpots = phone ? [[1, y1 + 2.2, 0], [0, y2 + 2.2, 0]] : [[-2, y1 + 2.2, 0], [4, y1 + 2.2, 0], [-4, y2 + 2.2, 0], [4, y2 + 2.2, 0]];
+  const roomLights = roomSpots.map((q) => {
+    const l = new THREE.PointLight('#ffcf96', 0, phone ? 18 : 14, 2);
     l.position.set(...q);
     scene.add(l);
     return l;
@@ -971,22 +974,37 @@ export function initBuild3D(section, host) {
     renderer.render(scene, camera);
     if (visible) raf = requestAnimationFrame(frame);
   };
+  let ready = false; // nothing is drawn until the shaders are ready, so the first frame never freezes the page
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     document.body.classList.toggle('in-build', visible); // phones hide the floating Help button over the film
-    if (visible && !raf) {
+    if (visible && ready && !raf) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
   }).observe(section);
 
-  section.classList.add('is-3d');
-  host.innerHTML = '';
-  host.append(canvas, hud, ...labels);
   placeCam(0);
-  renderer.compile(scene, camera); // night set (all lights)
-  setNight(false);
-  renderer.compile(scene, camera); // day set
-  frame(performance.now());
-  return { p: () => p };
+  // Shaders are prepared in the background (both light sets), and only then does the film replace the
+  // drawing. Preparing them all at once used to freeze a phone for about a second in the middle of a scroll.
+  const prep = async () => {
+    try {
+      await renderer.compileAsync(scene, camera); // night set (all lights)
+      setNight(false);
+      await renderer.compileAsync(scene, camera); // day set
+    } catch {
+      renderer.compile(scene, camera);
+      setNight(false);
+      renderer.compile(scene, camera);
+    }
+  };
+  return prep().then(() => {
+    section.classList.add('is-3d');
+    host.innerHTML = '';
+    host.append(canvas, hud, ...labels);
+    ready = true;
+    last = performance.now();
+    frame(last);
+    return { p: () => p };
+  });
 }

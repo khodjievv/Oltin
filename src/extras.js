@@ -178,6 +178,7 @@ export function initBuild(section) {
   };
   let p = -1;
   const draw = () => {
+    if (section.classList.contains('is-3d')) return; // the 3D film has replaced the drawing and drives itself
     const r = section.getBoundingClientRect();
     const np = clamp01(-r.top / Math.max(1, r.height - innerHeight));
     if (Math.abs(np - p) < 0.001) return;
