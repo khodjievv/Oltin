@@ -1299,9 +1299,26 @@ export async function initAccount(c) {
     if (await topUp(amount)) view?._afterTopup?.();
   });
   if (LIVE) {
-    const { A, auth } = await FB();
-    A.onAuthStateChanged(auth, (u) => setUser(fromFirebase(u)));
-    A.getRedirectResult(auth).then((r) => r && openAuth()).catch((e) => console.warn(e));
+    // Firebase is ~700 KB: start it straight away only on account pages or after
+    // a sign-in redirect; otherwise once the page has loaded and gone quiet.
+    let started = false;
+    const start = () => {
+      if (started) return;
+      started = true;
+      FB().then(({ A, auth }) => {
+        A.onAuthStateChanged(auth, (u) => setUser(fromFirebase(u)));
+        A.getRedirectResult(auth).then((r) => r && openAuth()).catch((e) => console.warn(e));
+      }).catch((e) => console.warn(e));
+    };
+    const needNow = () => /^#\/(account|admin|sell|owner)/.test(location.hash);
+    const fbKeys = Object.keys(localStorage).some((k) => k.startsWith('firebase:'));
+    if (needNow() || /[?&](apiKey|mode|oobCode)=/.test(location.search)) start();
+    else {
+      addEventListener('hashchange', () => needNow() && start());
+      document.addEventListener('pointerdown', (e) => e.target.closest?.('#acctBtn,[data-auth],[href^="#/account"],[href^="#/sell"]') && start(), true);
+      const later = () => (window.requestIdleCallback ? requestIdleCallback(start, { timeout: fbKeys ? 1500 : 4000 }) : setTimeout(start, 2500));
+      document.readyState === 'complete' ? later() : addEventListener('load', later, { once: true });
+    }
   } else {
     user = demoUser();
     paintButton();
@@ -1310,6 +1327,12 @@ export async function initAccount(c) {
     const m = location.hash.match(/^#\/(account|admin|sell\/\w+)/);
     if (m && (m[1] === 'account' || m[1] === 'admin')) $('#pageView')?._paint?.();
   });
-  renderOwners();
+  const oh = $('#ownersHost');
+  if (oh && 'IntersectionObserver' in window && !location.hash) {
+    const io = new IntersectionObserver((es) => {
+      if (es.some((x) => x.isIntersecting)) { io.disconnect(); renderOwners(); }
+    }, { rootMargin: '800px 0px' });
+    io.observe(oh);
+  } else renderOwners();
 }
 export const onLangAccount = () => (paintButton(), renderOwners());

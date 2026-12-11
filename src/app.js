@@ -212,6 +212,9 @@ modes.addEventListener('click', async (e) => {
 });
 addEventListener('resize', () => stage && !v3.hidden && stage.resize());
 
+// ?capture: lets scripts/video-tours.mjs film the 3D model frame by frame
+if (q.has('capture')) window.__cap = { get stage() { return stage; } };
+
 renderTabs();
 renderList();
 // opened from a home card in the bot: straight into that home's 3D model

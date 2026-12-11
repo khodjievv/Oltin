@@ -434,6 +434,11 @@ async function authStep(chat, msg, s, text) {
     await sendLoginCode(chat, s);
     return true;
   }
+  const failed = () => {
+    const now = Date.now();
+    s.authFails = (s.authFails || []).filter((t) => t > now - 3600_000).concat(now);
+  };
+  if ((s.authFails || []).filter((t) => t > Date.now() - 3600_000).length >= 10) return (s.auth = null), await say(chat, x.loginTooMany), true;
   if (a.step === 'pass') {
     await tg('deleteMessage', { chat_id: chat, message_id: msg.message_id }); // the password does not stay in the chat
     try {
@@ -444,6 +449,7 @@ async function authStep(chat, msg, s, text) {
       console.error('login password', e.message);
       return await say(chat, x.loginFail), true;
     }
+    failed();
     a.tries = (a.tries || 0) + 1;
     if (a.tries >= 5) return (s.auth = null), await say(chat, x.loginTooMany), true;
     await say(chat, x.loginWrong(5 - a.tries));
@@ -458,6 +464,7 @@ async function authStep(chat, msg, s, text) {
         const u = await userForEmail(a.email);
         return await signedIn(chat, s, u.uid, a.email), true;
       }
+      failed();
       a.tries = (a.tries || 0) + 1;
       if (a.tries >= 5) return (s.auth = null), await say(chat, x.loginTooMany), true;
       await say(chat, x.loginWrong(5 - a.tries));
@@ -1155,7 +1162,7 @@ async function handle(update) {
   }
   const cmd = (text.match(/^\/([a-z_]+)/i)?.[1] || '').toLowerCase();
   const x = X[s.lang];
-  if (cmd === 'login' || cmd === 'signin') {
+  if (cmd === 'login' || cmd === 'signin' || /^\/start\s+login\b/.test(text)) {
     if (!process.env.FIREBASE_SERVICE_ACCOUNT) return say(chat, x.loginOff);
     if (s.uid) return showBalance(chat, s);
     s.auth = { step: 'email', at: Date.now() };
@@ -1176,7 +1183,12 @@ async function handle(update) {
   if (cmd === 'balance' || cmd === 'wallet') return showBalance(chat, s);
   if (cmd === 'listings' || cmd === 'account' || cmd === 'my') return showListings(chat, s);
   if (['stats', 'leads', 'report', 'admin'].includes(cmd)) {
-    if (!isAdminChat(chat, s)) return say(chat, s.uid ? '🔒' : x.needLogin);
+    // admin rights are checked again every time, so removing someone from "admins" takes effect at once
+    if (s.uid) s.admin = await isAdminUser(s.uid, s.email);
+    if (!isAdminChat(chat, s)) {
+      await save(chat, s);
+      return say(chat, s.uid ? '🔒' : x.needLogin);
+    }
     if (cmd === 'admin') return say(chat, '👑 **Admin**\n/stats: numbers for today and the week\n/leads: new requests, with status buttons\n/report: the morning report now\n\nNew requests from the website and the bot arrive here by themselves, and the report comes every morning at 8:00.');
     if (cmd === 'stats') return tg('sendMessage', { chat_id: chat, text: await quickStats(), parse_mode: 'HTML', disable_web_page_preview: true });
     if (cmd === 'report') return tg('sendMessage', { chat_id: chat, text: await morningReport(), parse_mode: 'HTML', disable_web_page_preview: true });

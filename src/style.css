@@ -852,8 +852,8 @@ body.plain .choose-page .pick { padding-top: 40px; }
 .acct svg { width: 16px; height: 16px; }
 .acct-ava { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--green); color: #fff; font-size: 11px; letter-spacing: 0.04em; }
 .nav-sell { color: var(--clay) !important; }
-:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth) .btn-ghost { border: 1px solid var(--ink); color: var(--ink); border-radius: 40px; }
-:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth) .btn-ghost:hover { background: var(--ink); color: var(--on-ink); }
+:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .dz) .btn-ghost { border: 1px solid var(--ink); color: var(--ink); border-radius: 40px; }
+:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .dz) .btn-ghost:hover { background: var(--ink); color: var(--on-ink); }
 .eyebrow { display: block; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--clay); margin-bottom: 14px; }
 .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
 .link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
@@ -1349,7 +1349,7 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 .btn-white { --lq: var(--ink); --lq-ink: #fff; }
 .btn-dark { --lq: var(--green2); --lq-ink: #fff; }
 .btn-line { --lq: var(--ink); --lq-ink: #fff; }
-:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .adm, .my-head, .bal-card, .bal-gate) .btn-ghost { --lq: var(--ink); --lq-ink: #fff; }
+:is(.sell-page, .sell-form-page, .my-page, .owners-page, .own-page, .owners, .pay, .auth, .adm, .my-head, .bal-card, .bal-gate, .dz) .btn-ghost { --lq: var(--ink); --lq-ink: #fff; }
 /* the main calls to action breathe softly while they wait */
 
 /* text links: the underline drops away and turns clay */
