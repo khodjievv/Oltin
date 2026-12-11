@@ -39,6 +39,8 @@ export function initPages(c) {
     if (f) return ctx.toggleFav(f.dataset.fav), rerenderSoft();
     const d3 = e.target.closest('[data-open3d]');
     if (d3) return ctx.openModal(d3.dataset.open3d, '3d');
+    const ins = e.target.closest('[data-inside]');
+    if (ins) return ctx.openModal(ins.dataset.inside, 'inside', { autoTour: true });
     const rm = e.target.closest('[data-unsave]');
     if (rm) return ctx.toggleFav(rm.dataset.unsave), render();
     const row = e.target.closest('.row[data-id]');
@@ -242,6 +244,7 @@ const PAGES = {
           <div class="hero-cta">
             <a class="btn btn-green no-drag" href="#book" data-jump="book">${t('cta.book')} <span class="arr">→</span></a>
             <button class="btn btn-glass no-drag" type="button" data-open3d="${p.id}"><span class="play"></span>${t('row.3d')}</button>
+            <button class="btn btn-glass no-drag" type="button" data-inside="${p.id}"><span class="play"></span>${t('in.tourBtn')}</button>
             <button class="btn btn-glass no-drag" type="button" data-brochure>${t('bro.btn')} <span class="arr">↓</span></button>
           </div>
         </div>
@@ -257,8 +260,8 @@ const PAGES = {
         <div class="home-side">
           <h4>${t('home.ppm')}</h4>
           ${ppmHTML(p)}
-          <h4>${t('home.plan')}</h4>
-          <div id="fpHost">${floorPlanHTML(p)}</div>
+          ${Math.max(1, p.levels || 1) > 1 ? `<h4>${t('home.plan')}</h4>
+          <div id="fpHost">${floorPlanHTML(p)}</div>` : ''}
           <h4>${t('home.gallery')}</h4>
           <div class="gallery">${p.photos.map((ph) => `<img src="${photoUrl(ph, 1000)}" alt="" loading="lazy">`).join('')}</div>
           ${VIDEO_TOURS.includes(p.id) ? `<h4>${{ en: 'Video tour', ru: 'Видео-тур', uz: 'Video sayohat' }[getLang()] || 'Video tour'}</h4>
@@ -291,7 +294,7 @@ const PAGES = {
       startScene(view, sceneFor(p));
       if (FLY_VIDEOS[p.id]) pageVideo($('#sceneHost', view), FLY_VIDEOS[p.id]);
       ctx.renderInfo(p, $('#pageInfo', view), { page: true });
-      bindFloorPlan($('#fpHost', view));
+      bindFloorPlan();
       slotPicker($('#slots', view), p.id);
       $('[data-brochure]', view).addEventListener('click', () => openBrochure(p));
       $('[data-jump]', view).addEventListener('click', (e) => (e.preventDefault(), $('#book', view).scrollIntoView({ behavior: 'smooth' })));

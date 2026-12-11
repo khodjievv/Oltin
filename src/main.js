@@ -532,7 +532,7 @@ function renderLevels() {
   const modes = `<div class="lv-mode" role="group"><button type="button" data-mode="walk">${t('in.walk')}</button><button type="button" data-mode="plan">${t('in.plan')}</button></div>`;
   el.innerHTML = `${modes}<div class="lv-btns">${btns}</div><p class="lv-total">${t('in.total', { m: total.toLocaleString('en-US') })}<span>${t(inMode === 'walk' ? 'in.walkHint' : 'in.hint')}</span></p>`;
   if (!mStage.walk || mStage.walk.model !== mStage.model)
-    mStage.walk = new mStage.E.Walk(mStage, { id: current.id, hint: t('in.walkHint'), garden: t(F.tower ? 'room.terrace' : 'in.garden'), onLevel: markLevel });
+    mStage.walk = new mStage.E.Walk(mStage, { id: current.id, hint: t('in.walkHint'), garden: t(F.tower ? 'room.terrace' : 'in.garden'), onLevel: markLevel, playLabel: t('in.play') });
   setInMode(inMode);
 }
 function markLevel(i) {
@@ -547,6 +547,10 @@ function setInMode(m) {
   if (m === 'walk') {
     mStage.walk.start();
     markLevel(0);
+    if (autoTour) {
+      autoTour = false;
+      mStage.walk.autoplay(true);
+    }
   } else {
     mStage.walk.stop();
     showLevel(0);
@@ -642,9 +646,12 @@ function bindViewerCtrl() {
   });
 }
 
-function openModal(id, startTab = 'photos') {
+let autoTour = false;
+function openModal(id, startTab = 'photos', opts = {}) {
   const p = byId[id];
   if (!p) return;
+  autoTour = !!opts.autoTour;
+  if (autoTour) inMode = 'walk';
   current = p;
   const m = $('#modal');
   m.hidden = false;

@@ -283,12 +283,31 @@ export function floorPlanHTML(p) {
   const tabs = levels.length > 1 ? `<div class="fp-tabs">${levels.map((_, l) => `<button data-lv="${l}" class="${l ? '' : 'on'}">${t('fp.level', { n: l + 1 })}</button>`).join('')}</div>` : '';
   return `<div class="fp">${tabs}<div class="fp-plans">${svgs.join('')}</div><p class="fp-info" aria-live="polite">${t('fp.hint')}</p><p class="fine">${t('fp.note')}</p></div>`;
 }
-export function bindFloorPlan(root) {
-  root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-lv]');
+let fpBound = false;
+/** level tabs and room taps for every floor plan on the site (pages are re-drawn, so this listens on the document once) */
+export function bindFloorPlan() {
+  if (fpBound) return;
+  fpBound = true;
+  document.addEventListener('click', (e) => {
+    const root = e.target.closest?.('.fp');
+    if (!root) return;
+    const b = e.target.closest('.fp-tabs [data-lv]');
     if (b) {
-      root.querySelectorAll('[data-lv]').forEach((x) => x.classList.toggle('on', x === b));
-      root.querySelectorAll('.fp-svg').forEach((s) => (s.hidden = s.dataset.level !== b.dataset.lv));
+      const from = +(root.querySelector('.fp-tabs .on')?.dataset.lv || 0), to = +b.dataset.lv;
+      if (from === to) return;
+      root.querySelectorAll('.fp-tabs [data-lv]').forEach((x) => x.classList.toggle('on', x === b));
+      root.querySelectorAll('.fp-svg').forEach((s) => {
+        const show = s.dataset.level === b.dataset.lv;
+        s.hidden = !show;
+        if (show) {
+          s.classList.remove('fp-in-up', 'fp-in-down');
+          void s.getBoundingClientRect();
+          s.classList.add(to > from ? 'fp-in-up' : 'fp-in-down');
+        }
+      });
+      root.querySelectorAll('.fp-room.on').forEach((x) => x.classList.remove('on'));
+      root.querySelector('.fp-info').innerHTML = t('fp.hint');
+      return;
     }
     const r = e.target.closest('.fp-room');
     if (r) {

@@ -145,6 +145,7 @@ export const ACCOUNT_T = {
     'own.all': 'All owner listings',
     'plan.proplus.5': 'Telegram and WhatsApp buttons',
     'plan.proplus.6': 'On the home page of Oltin',
+    'plan.proplus.7': 'Free 3D model of your home, made by our moderators',
 
     'form.h1': 'Your home · {plan}',
     'form.photos': 'Photos',
@@ -383,6 +384,7 @@ export const ACCOUNT_T = {
     'own.all': 'Все объявления владельцев',
     'plan.proplus.5': 'Кнопки Telegram и WhatsApp',
     'plan.proplus.6': 'На главной странице Oltin',
+    'plan.proplus.7': 'Бесплатная 3D-модель вашего дома от наших модераторов',
 
     'form.h1': 'Ваш дом · {plan}',
     'form.photos': 'Фотографии',
@@ -621,6 +623,7 @@ export const ACCOUNT_T = {
     'own.all': 'Egalarining barcha e’lonlari',
     'plan.proplus.5': 'Telegram va WhatsApp tugmalari',
     'plan.proplus.6': 'Oltin bosh sahifasida',
+    'plan.proplus.7': 'Moderatorlarimizdan uyingizning bepul 3D modeli',
 
     'form.h1': 'Uyingiz · {plan}',
     'form.photos': 'Suratlar',

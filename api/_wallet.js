@@ -77,7 +77,7 @@ export async function payListing(uid, id, via = 'site') {
       tx.set(walletRef, { balance: balance - plan.price, updated: now }, { merge: true });
       tx.create(walletRef.collection('tx').doc(), { type: 'plan', amount: -plan.price, plan: d.plan, listing: id, via, at: now });
     }
-    tx.update(listingRef, { status: 'live', expires, paidAt: now, paid: plan.price });
+    tx.update(listingRef, { status: 'live', expires, paidAt: now, paid: plan.price, ...(d.plan === 'proplus' ? { model3d: 'queued' } : {}) });
     return { balance: balance - plan.price, expires };
   });
 }

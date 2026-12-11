@@ -846,7 +846,7 @@ export async function renderOwners() {
 // ---------------------------------------------------------------- pages (#/sell, #/sell/<plan>, #/account, #/owners, #/owner/<id>)
 const planCard = (k) => {
   const p = ACCOUNT.plans[k];
-  const n = { free: 4, pro: 4, proplus: 6 }[k];
+  const n = { free: 4, pro: 4, proplus: 7 }[k];
   return `<div class="plan${k === 'proplus' ? ' plus' : ''}${k === 'free' ? ' free' : ''}">
     ${k === 'proplus' ? `<span class="plan-tag">${t('sell.popular')}</span>` : ''}
     <h3>${planName(k)}</h3>

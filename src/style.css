@@ -1503,3 +1503,34 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 760px) { .dz { padding-top: 96px; } }
 
 .home-film{display:block;width:100%;aspect-ratio:16/9;border-radius:14px;background:#000;margin:0 0 18px;object-fit:cover}
+
+/* ---------- why 3D instead of photos ---------- */
+.why-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.why-card { padding: 30px 28px 34px; background: var(--card); border: 1px solid var(--line); border-radius: 4px; transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.why-card:hover { transform: translateY(-4px); }
+.why-card span { font-family: var(--serif); font-style: italic; font-size: 30px; color: var(--clay); }
+.why-card h3 { margin: 34px 0 10px; font-size: 22px; font-weight: 400; letter-spacing: -0.01em; line-height: 1.15; }
+.why-card p { font-size: 14px; color: var(--muted); }
+.why-promise { display: flex; gap: 16px; align-items: flex-start; margin-top: 18px; padding: 24px 28px; background: var(--green); color: #fff; border-radius: 4px; font-size: 15px; line-height: 1.55; }
+.why-promise svg { flex: none; width: 30px; height: 30px; color: var(--lime); }
+.why-promise b { color: var(--lime); font-weight: 600; }
+@media (max-width: 860px) { .why-grid { grid-template-columns: 1fr; } .why-card h3 { margin-top: 18px; } }
+
+/* ---------- floor plan: the new level slides in ---------- */
+.fp-plans { overflow: hidden; }
+.fp-svg.fp-in-up { animation: fpUp 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fp-svg.fp-in-down { animation: fpDown 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes fpUp { from { opacity: 0; transform: translateY(26px) scale(0.97); } }
+@keyframes fpDown { from { opacity: 0; transform: translateY(-26px) scale(0.97); } }
+.fp-tabs button { transition: background 0.25s, color 0.25s, border-color 0.25s, transform 0.2s; }
+.fp-tabs button:active { transform: scale(0.94); }
+
+/* ---------- guided inside tour: play / pause and a progress line ---------- */
+.walk-hud .wh-play { pointer-events: auto; background: var(--lime, #d4e88a); color: #1d3b2f; font-size: 11px; }
+.walk-hud .wh-play .i-pause, .walk-hud.playing .wh-play .i-play { display: none; }
+.walk-hud.playing .wh-play .i-pause { display: inline; }
+.walk-hud .wh-play i { font-style: normal; }
+.wh-bar-prog { height: 2px; margin-top: 6px; background: rgba(255, 255, 255, 0.25); border-radius: 2px; overflow: hidden; opacity: 0; transition: opacity 0.3s; }
+.walk-hud.playing .wh-bar-prog { opacity: 1; }
+.wh-bar-prog i { display: block; height: 100%; background: #d4e88a; transform-origin: left; transform: scaleX(var(--wh-k, 0)); }
+@media (prefers-reduced-motion: reduce) { .fp-svg.fp-in-up, .fp-svg.fp-in-down { animation: none; } }

@@ -196,6 +196,7 @@ export class Walk {
   }
   stop() {
     if (!this.on) return;
+    this.autoplay(false);
     this.on = false;
     this.fly = null;
     if (this.stage.controls) this.stage.controls.enabled = true;
@@ -275,6 +276,17 @@ export class Walk {
     }
     this._show();
   }
+  /** the guided tour: stays in each room a few seconds, gently looking across it, then flies on */
+  autoplay(on) {
+    on = !!on && this.on;
+    if (on && this.idx >= this.stops.length - 1 && !this.fly) this.go(0);
+    this.auto = on;
+    this.dwell = 0;
+    this.baseYaw = this.yaw;
+    const b = this.hud.querySelector('[data-play]');
+    b.setAttribute('aria-pressed', String(on));
+    this.hud.classList.toggle('playing', on);
+  }
   goLevel(li) {
     const i = this.stops.findIndex((s) => s.li === li);
     if (i >= 0) this.go(i);
@@ -293,7 +305,7 @@ export class Walk {
     this.hud = document.createElement('div');
     this.hud.className = 'walk-hud';
     this.hud.hidden = true;
-    this.hud.innerHTML = `<div class="wh-bar"><button type="button" data-go="-1" aria-label="${this.opts.prevLabel || 'Previous room'}">↑</button><p class="wh-room"></p><span class="wh-n"></span><button type="button" data-go="1" aria-label="${this.opts.nextLabel || 'Next room'}">↓</button></div>`;
+    this.hud.innerHTML = `<div class="wh-bar"><button type="button" data-go="-1" aria-label="${this.opts.prevLabel || 'Previous room'}">↑</button><p class="wh-room"></p><span class="wh-n"></span><button type="button" data-go="1" aria-label="${this.opts.nextLabel || 'Next room'}">↓</button><button type="button" class="wh-play" data-play aria-pressed="false" aria-label="${this.opts.playLabel || 'Play guided tour'}" title="${this.opts.playLabel || 'Play guided tour'}"><i class="i-play">▶</i><i class="i-pause">❚❚</i></button></div><div class="wh-bar-prog" aria-hidden="true"><i></i></div>`;
     pane.appendChild(this.hud);
     this.fade = document.createElement('div');
     this.fade.className = 'walk-fade';
@@ -304,14 +316,16 @@ export class Walk {
     const sig = { signal: this.ac.signal };
     const el = this.canvas;
     this.hud.addEventListener('click', (e) => {
+      if (e.target.closest('[data-play]')) return this.autoplay(!this.auto);
       const b = e.target.closest('[data-go]');
-      if (b) +b.dataset.go > 0 ? this.next() : this.prev();
+      if (b) (this.autoplay(false), +b.dataset.go > 0 ? this.next() : this.prev());
     }, sig);
     // drag sideways to look around; slide up or down to move to the next or previous room
     let down = null;
     el.addEventListener('pointerdown', (e) => {
       if (!this.on) return;
       down = { x: e.clientX, y: e.clientY, lx: e.clientX };
+      this.autoplay(false);
       el.setPointerCapture(e.pointerId);
     }, sig);
     el.addEventListener('pointermove', (e) => {
@@ -342,6 +356,7 @@ export class Walk {
       e.preventDefault();
       const now = performance.now();
       if (now < lock) return void (acc = 0);
+      this.autoplay(false);
       acc += e.deltaY;
       if (Math.abs(acc) < 40) return;
       acc > 0 ? this.next() : this.prev();
@@ -352,6 +367,7 @@ export class Walk {
       if (!this.on || this.blocked || !this.canvas.offsetParent) return;
       if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       const k = e.key;
+      if (k.startsWith('Arrow') || k.startsWith('Page')) this.autoplay(false);
       if (k === 'ArrowDown' || k === 'PageDown') this.next();
       else if (k === 'ArrowUp' || k === 'PageUp') this.prev();
       else if (k === 'ArrowLeft') this.yawT = (this.yawT ?? this.yaw) + 0.3;
@@ -381,6 +397,24 @@ export class Walk {
         this.fly = null;
         this.fade.style.opacity = '';
         this.fade.style.transition = '';
+      }
+    }
+    // guided tour: after arriving, look slowly from one side of the room to the other, then move on
+    if (this.auto) {
+      if (f) {
+        this.dwell = 0;
+        this.baseYaw = null;
+      } else {
+        this.baseYaw ??= this.yaw;
+        this.dwell += dt;
+        const HOLD = this.idx === 0 ? 5 : 4.2;
+        const k = Math.min(1, this.dwell / HOLD);
+        this.yaw = this.baseYaw + Math.sin(k * Math.PI * 2) * 0.32 * Math.min(1, this.dwell / 0.8);
+        this.hud.style.setProperty('--wh-k', k.toFixed(3));
+        if (this.dwell >= HOLD) {
+          if (this.idx < this.stops.length - 1) this.next();
+          else this.autoplay(false);
+        }
       }
     }
     // drag glides out; the mouse leans the view a little towards where it points
