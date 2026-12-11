@@ -291,67 +291,122 @@ export function bed(fx) {
   fx?.push(fixture({ mats: [[M.shade, 1.2]], room: true }));
   return g;
 }
-function chair(M, mat = M.taupe) {
+// ---------- kitchen colour schemes (2026 trends: olive and sage greens, dark teal, aubergine, mushroom, navy, warm wood) ----------
+const KITCHENS = [
+  { name: 'olive', base: '#6f7a4e', upper: '#efe9dc', island: '#b8895c', top: '#f2eee7', splash: '#d9cfbf', stool: '#a8643a', chair: '#7e8a5c', handle: 'brass', rug: ['#c9b48f', '#6f7a4e'] },
+  { name: 'sage', base: '#9caf94', upper: '#f4f1ea', island: '#c8a27a', top: '#f6f3ee', splash: '#e8e2d6', stool: '#c48a5a', chair: '#b8c4ae', handle: 'brass', rug: ['#e2d8c4', '#8ea086'] },
+  { name: 'teal', base: '#1f4e55', upper: '#f1ece2', island: '#1f4e55', top: '#ece7df', splash: '#6f9a98', stool: '#c9a46a', chair: '#2c6a6f', handle: 'brass', rug: ['#d8cbb3', '#1f4e55'] },
+  { name: 'aubergine', base: '#4a2c3f', upper: '#f3ede4', island: '#b07a52', top: '#efe9e0', splash: '#d8c3b8', stool: '#d0a15f', chair: '#6b3d57', handle: 'brass', rug: ['#e1d3c2', '#6b3d57'] },
+  { name: 'mushroom', base: '#a39484', upper: '#ece6dc', island: '#5c3f2c', top: '#f4f0ea', splash: '#c9bba9', stool: '#3f5a4a', chair: '#8b9a7d', handle: 'black', rug: ['#d6c9b6', '#5c3f2c'] },
+  { name: 'navy', base: '#22324d', upper: '#f5f2ec', island: '#22324d', top: '#f7f4ef', splash: '#cfd6de', stool: '#b8643f', chair: '#3a4f73', handle: 'brass', rug: ['#e6ddcd', '#22324d'] },
+  { name: 'terracotta', base: '#e9e0d1', upper: '#f6f2ea', island: '#b5603f', top: '#f3efe8', splash: '#d98f6b', stool: '#2f4a3e', chair: '#c2774f', handle: 'black', rug: ['#efe3cf', '#b5603f'] },
+];
+const _kit = new Map();
+/** the materials of one colour scheme (made once) */
+export function kitchenScheme(i = 0) {
+  const P = KITCHENS[((i % KITCHENS.length) + KITCHENS.length) % KITCHENS.length];
+  if (_kit.has(P.name)) return _kit.get(P.name);
+  const M = FM();
+  const std = (color, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const K = {
+    base: std(P.base, 0.55), upper: std(P.upper, 0.55), island: std(P.island, 0.5), top: std(P.top, 0.2),
+    splash: std(P.splash, 0.25), stool: std(P.stool, 0.6), chair: std(P.chair, 0.85), handle: P.handle === 'brass' ? M.brass : M.black,
+    rugMat: rugMat(P.rug[0], P.rug[1]),
+  };
+  _kit.set(P.name, K);
+  return K;
+}
+export const KITCHEN_SCHEMES = KITCHENS.length;
+
+function chair(M, mat = M.taupe, legs = M.walnut) {
   const g = new THREE.Group();
   bx(g, 0.46, 0.06, 0.46, mat, 0, 0.45, 0);
   bx(g, 0.46, 0.5, 0.06, mat, 0, 0.5, -0.2);
-  for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) bx(g, 0.04, 0.45, 0.04, M.walnut, x, 0, z);
+  for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) bx(g, 0.04, 0.45, 0.04, legs, x, 0, z);
   return g;
 }
-export function dining(n = 6) {
+/** a dining table with chairs on both long sides; its length along x is diningLength(n), depth (with chairs) 2.4 m */
+export const diningLength = (n = 6) => 0.7 * Math.ceil(n / 2) + 0.6;
+export function dining(n = 6, scheme = null) {
   const M = FM();
+  const K = scheme == null ? null : kitchenScheme(scheme);
   const g = new THREE.Group();
-  const L = 0.7 * Math.ceil(n / 2) + 0.6;
-  bx(g, L, 0.05, 1.0, M.marble, 0, 0.73, 0);
+  const L = diningLength(n);
+  bx(g, L, 0.05, 1.0, K ? K.top : M.marble, 0, 0.73, 0);
   for (const x of [-L / 2 + 0.3, L / 2 - 0.3]) bx(g, 0.12, 0.73, 0.6, M.walnut, x, 0, 0);
   const per = Math.ceil(n / 2);
   for (let i = 0; i < per; i++) {
     const x = -L / 2 + 0.6 + (i * (L - 1.2)) / Math.max(1, per - 1);
-    g.add(place(chair(M), x, 0, -0.72, 0));
-    g.add(place(chair(M), x, 0, 0.72, Math.PI));
+    // chairs pulled out from the table edge (0.5) so they never cut into it
+    g.add(place(chair(M, K ? K.chair : M.taupe, M.black), x, 0, -0.78, 0));
+    g.add(place(chair(M, K ? K.chair : M.taupe, M.black), x, 0, 0.78, Math.PI));
+  }
+  if (K) {
+    const r = rug(L + 1.4, 3.0, K.rugMat);
+    g.add(r);
   }
   cy(g, 0.09, 0.07, 0.28, M.darkStone, 0, 0.78, 0, 12); // vase
   return g;
 }
-export function kitchen(w = 4.2, fx = null) {
+/**
+ * A kitchen against a wall. The group's origin is the middle of the cabinet run, at the wall (z = 0);
+ * everything stands in front of it (z > 0). Width along x: w for the run, plus 1.0 for the fridge on the right.
+ * Depth: 0.7 without the island, 2.5 with it, 3.3 with stools.
+ */
+export function kitchen(w = 4.2, fx = null, { scheme = 0, island = true, stools = true } = {}) {
   const M = FM();
+  const K = kitchenScheme(scheme);
   const g = new THREE.Group();
-  // white base run with a marble top and marble splashback
-  bx(g, w, 0.88, 0.65, M.cabinet, 0, 0, -0.93);
-  bx(g, w, 0.04, 0.67, M.marble, 0, 0.88, -0.93);
-  bx(g, w, 0.6, 0.03, M.marble, 0, 0.92, -1.24);
-  for (let i = 0; i < Math.round(w / 0.6); i++) bx(g, 0.12, 0.02, 0.02, M.chrome, -w / 2 + 0.3 + i * 0.6, 0.72, -0.6); // handles
-  // glass-front upper cabinets, lit inside at night
+  // base cabinets with a stone top and a tiled splashback
+  bx(g, w, 0.86, 0.62, K.base, 0, 0.02, 0.32);
+  bx(g, w, 0.02, 0.6, M.black, 0, 0, 0.3); // shadow gap at the floor
+  bx(g, w + 0.02, 0.04, 0.66, K.top, 0, 0.88, 0.33);
+  bx(g, w, 0.62, 0.02, K.splash, 0, 0.92, 0.01);
+  const doors = Math.max(2, Math.round(w / 0.6)), dw = w / doors;
+  for (let i = 0; i < doors; i++) {
+    const x = -w / 2 + dw * (i + 0.5);
+    bx(g, dw - 0.012, 0.004, 0.004, M.black, x, 0.62, 0.635); // door seam
+    bx(g, 0.16, 0.018, 0.02, K.handle, x, 0.74, 0.65); // handle
+  }
+  // upper cabinets with glass fronts, lit inside at night
   const n = Math.max(2, Math.round(w / 0.9)), cw = w / n;
   for (let i = 0; i < n; i++) {
     const x = -w / 2 + cw * (i + 0.5);
-    bx(g, cw - 0.02, 0.95, 0.36, M.cabinet, x, 1.55, -1.08);
-    bx(g, cw - 0.16, 0.8, 0.02, M.glassCab, x, 1.62, -0.89);
-    bx(g, cw - 0.2, 0.015, 0.3, M.glassCab, x, 2.0, -1.06); // glass shelf
+    bx(g, cw - 0.02, 0.8, 0.34, K.upper, x, 1.6, 0.17);
+    bx(g, cw - 0.16, 0.66, 0.02, M.glassCab, x, 1.67, 0.345);
+    bx(g, cw - 0.2, 0.015, 0.28, M.glassCab, x, 1.98, 0.17); // glass shelf
   }
-  // tall stainless fridge at the end of the run
-  bx(g, 0.95, 2.1, 0.7, M.chrome, w / 2 + 0.5, 0, -0.95);
-  bx(g, 0.02, 1.6, 0.03, M.black, w / 2 + 0.5, 0.3, -0.59);
-  bx(g, 0.75, 0.04, 0.5, M.black, -w / 4, 0.92, -0.95); // hob
-  // walnut island with a thick marble top, tap and stools
-  const iw = Math.min(2.8, w * 0.65);
-  bx(g, iw - 0.2, 0.88, 1.0, M.walnut, 0, 0, 0.75);
-  bx(g, iw, 0.07, 1.15, M.marble, 0, 0.88, 0.75);
-  cy(g, 0.02, 0.02, 0.32, M.chrome, 0.1, 0.95, 0.5, 8);
-  bx(g, 0.03, 0.03, 0.2, M.chrome, 0.1, 1.25, 0.58);
-  for (let i = -1; i <= 1; i++) {
-    const x = i * (iw / 3.2);
-    bx(g, 0.42, 0.06, 0.42, M.leather, x, 0.72, 1.6);
-    bx(g, 0.42, 0.45, 0.05, M.leather, x, 0.78, 1.8);
-    for (const [a, b] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) bx(g, 0.03, 0.72, 0.03, M.black, x + a, 0, 1.6 + b);
-  }
-  // two globe pendants over the island
-  for (const s of [-1, 1]) {
-    const x = s * iw * 0.27;
-    const globe = mesh(new THREE.IcosahedronGeometry(0.33, 2), M.globe, x, 2.25, 0.75);
-    globe.castShadow = false;
-    g.add(globe);
-    cy(g, 0.006, 0.006, 0.6, M.chrome, x, 2.55, 0.75, 4);
+  // cooktop, extractor and a sink with a gooseneck tap on the run
+  bx(g, 0.7, 0.012, 0.48, M.black, -w / 4, 0.92, 0.33);
+  bx(g, 0.75, 0.05, 0.36, K.upper, -w / 4, 1.55, 0.2);
+  bx(g, 0.6, 0.02, 0.42, M.chrome, w / 4, 0.905, 0.33);
+  cy(g, 0.015, 0.018, 0.3, K.handle, w / 4, 0.92, 0.12, 10);
+  bx(g, 0.02, 0.02, 0.17, K.handle, w / 4, 1.21, 0.2);
+  // tall fridge column in the cabinet colour, at the right end
+  bx(g, 0.95, 2.4, 0.66, K.base, w / 2 + 0.49, 0, 0.33);
+  bx(g, 0.02, 1.2, 0.025, K.handle, w / 2 + 0.12, 0.7, 0.67);
+  if (island) {
+    // island 1.15 m in front of the run (a comfortable aisle), with a thick stone top
+    const iw = Math.min(2.6, w * 0.7), iz = 0.66 + 1.0 + 0.5;
+    bx(g, iw - 0.12, 0.86, 0.9, K.island, 0, 0.02, iz);
+    bx(g, iw, 0.06, 1.0, K.top, 0, 0.88, iz);
+    if (stools) {
+      for (let i = -1; i <= 1; i++) {
+        const x = i * (iw / 3.2), sz = iz + 0.82;
+        cy(g, 0.2, 0.2, 0.06, K.stool, x, 0.68, sz, 18);
+        bx(g, 0.36, 0.3, 0.04, K.stool, x, 0.74, sz + 0.2);
+        cy(g, 0.025, 0.025, 0.68, M.black, x, 0, sz, 8);
+        cy(g, 0.17, 0.17, 0.015, M.black, x, 0.25, sz, 18); // footrest ring
+      }
+    }
+    // two globe pendants over the island
+    for (const sgn of [-1, 1]) {
+      const x = sgn * iw * 0.27;
+      const globe = mesh(new THREE.IcosahedronGeometry(0.26, 2), M.globe, x, 2.2, iz);
+      globe.castShadow = false;
+      g.add(globe);
+      cy(g, 0.006, 0.006, 0.6, K.handle, x, 2.45, iz, 4);
+    }
   }
   if (fx) fx.push(fixture({ mats: [[M.globe, 1.6], [M.glassCab, 0.6]] }));
   return g;
@@ -524,15 +579,42 @@ export function furnishRoom(kind, x, y, z, w, d, h, fx, { chandeliers = true, li
       g.add(rot ? place(fireplace(), 0, 0, -d / 2 + 0.25, 0) : place(fireplace(), -w / 2 + 0.25, 0, 0, Math.PI / 2));
       drapes(rot ? -1 : 1, 4.4);
       break;
-    case 'kitchen':
-      add(kitchen(Math.min(5, Math.max(w, d) * 0.55), fx), 5, 3.2);
-      if (big > 24) {
-        const dn = dining(big > 40 ? 8 : 6);
-        dn.position.set(rot ? 0 : w * 0.25, 0, rot ? d * 0.25 : 0);
-        g.add(dn);
-        if (chandeliers) g.add(chandelier(rot ? 0 : w * 0.25, h, rot ? d * 0.25 : 0, 0.85, fx, lights));
+    case 'kitchen': {
+      // the room's own frame: x along its long side (2·hx), z across it (2·hz); the run stands on the back wall (z = −hz)
+      const scheme = Math.abs(Math.round(x * 7.3 + z * 11.1 + w * 3.7 + d * 5.3 + y)) % KITCHEN_SCHEMES;
+      const L = 2 * hx, D = 2 * hz;
+      const island = D >= 3.3, stools = D >= 4.1;
+      const nSeats = big > 40 ? 8 : 6;
+      // the dining table needs its own part of the room, beside the kitchen
+      const dinW = diningLength(nSeats) + 1.4;
+      const withDining = big > 20 && L >= 2.4 + 1.2 + dinW;
+      let kw = Math.min(4.6, (withDining ? L - dinW : L) - 1.4);
+      let scale = 1;
+      if (kw < 1.8) {
+        scale = Math.max(0.6, (L - 0.3) / (1.8 + 1.0));
+        kw = 1.8;
+      }
+      const k = kitchen(kw, fx, { scheme, island, stools });
+      k.scale.setScalar(scale);
+      const runLen = (kw + 1.0) * scale;
+      const kx = withDining ? -hx + 0.2 + (kw / 2) * scale : -runLen / 2 + (kw / 2) * scale;
+      onWall(k, kx, -hz + 0.02, 0);
+      if (withDining) {
+        const x0 = -hx + 0.2 + runLen + 0.5, x1 = hx - 0.3;
+        const cx = (x0 + x1) / 2;
+        const room = x1 - x0, len = diningLength(nSeats) + 1.2;
+        const dn = dining(nSeats, scheme);
+        // turn the table across the room if it fits better that way
+        const turn = len > room && D > len;
+        onWall(dn, cx, 0, turn ? Math.PI / 2 : 0);
+        if (chandeliers) {
+          const c = new THREE.Group();
+          c.add(chandelier(0, h, 0, 0.85, fx, lights));
+          onWall(c, cx, 0, 0);
+        }
       }
       break;
+    }
     case 'master':
       add(bed(fx), 4, 2.8);
       onWall(rug(3.2, 2.4, M.rugB), 0, 0.7, 0);
