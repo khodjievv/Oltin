@@ -831,9 +831,25 @@ export default async function handler(req, res) {
     }
     await tg('setMyDescription', { description: 'Oltin Residences — your private property advisor in Tashkent. Find your dream home, take 3D tours, see photos and mortgage payments, or have your dream home drawn. Uzbek, Russian or English.' });
     await tg('setMyShortDescription', { short_description: 'Luxury homes in Tashkent: AI advisor, 3D tours and dream-home drawings.' });
+    // ?avatar=1: make public/bot-avatar.jpg (the Oltin logo) the bot's profile photo
+    let avatar = 'unchanged (add &avatar=1 to set it)';
+    if (q.get('avatar') === '1') {
+      try {
+        const img = await fetch(`${SITE()}/bot-avatar.jpg`);
+        if (!img.ok) throw new Error('bot-avatar.jpg ' + img.status);
+        const form = new FormData();
+        form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
+        form.append('avatar', new Blob([Buffer.from(await img.arrayBuffer())], { type: 'image/jpeg' }), 'avatar.jpg');
+        const r = await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/setMyProfilePhoto`, { method: 'POST', body: form });
+        const j = await r.json().catch(() => ({}));
+        avatar = j.ok ? 'set' : j.description || String(r.status);
+      } catch (e) {
+        avatar = e.message;
+      }
+    }
     const menu = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Oltin 3D', web_app: { url: `${SITE()}/?tg=1` } } });
     const me = await tg('getMe', {});
-    return reply(res, hook.ok ? 200 : 502, { menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
+    return reply(res, hook.ok ? 200 : 502, { avatar, menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
