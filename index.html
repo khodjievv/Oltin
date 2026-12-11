@@ -19,6 +19,22 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#1d3b2f" />
     <script>try{if(localStorage.getItem('oltin.theme')==='night')document.documentElement.dataset.theme='night'}catch(e){}</script>
+    <script>
+      // opened from the Telegram bot (Mini App): go straight to the home asked for, and let Telegram show the site full screen
+      (function () {
+        var q = new URLSearchParams(location.search);
+        if (!q.has('tg')) return;
+        document.documentElement.dataset.tg = '1';
+        var id = /^[\w-]{1,80}$/;
+        var to = q.get('home') && id.test(q.get('home')) ? '#/home/' + q.get('home') : q.get('owner') && id.test(q.get('owner')) ? '#/owner/' + q.get('owner') : '';
+        // Telegram adds its launch data after "#": replace it with the page we want, before the site reads the address
+        if (to || /^#tgWebApp/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + to);
+        var s = document.createElement('script');
+        s.src = 'https://telegram.org/js/telegram-web-app.js';
+        s.onload = function () { try { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } catch (e) {} };
+        document.head.appendChild(s);
+      })();
+    </script>
     <link rel="apple-touch-icon" href="/icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

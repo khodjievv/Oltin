@@ -49,6 +49,10 @@ const T = {
     reset: 'Done, let’s start over. What kind of home are you looking for?',
     error: 'Sorry, something went wrong on my side. Please try again in a minute.',
     voice: 'I can only read text for now. Please type your message 🙂',
+    tour: '🖼 Photos & tour', tour3d: '🏛 3D tour', similar: '🔎 Similar homes', mortgage: '💳 Mortgage',
+    again: '🔁 Another version', interior: '🛋 Show the interior', realLike: '🏠 Real homes like this',
+    mortTitle: (t) => `💳 <b>Mortgage for ${t}</b>`, down: 'Down payment', term: 'Term', yrs: 'yrs', monthly: 'Monthly payment', loan: 'Loan', rateNote: (r) => `Example at ${r}% a year. Our agent will find the best bank offer.`,
+    sawPhoto: 'Nice photo! Let me look…', noEyes: 'I can’t look at photos right now. Describe what you like in words and I’ll find it.',
     drawn: '✨ An AI sketch of your idea, not a real listing. Want me to find real homes like this?',
     drawing: '🎨 Drawing it… about 20 seconds.',
     drawFail: 'Sorry, the drawing service is busy right now. Try again in a minute.',
@@ -63,6 +67,10 @@ const T = {
     reset: 'Готово, начнём сначала. Какой дом вы ищете?',
     error: 'Извините, что-то пошло не так. Попробуйте ещё раз через минуту.',
     voice: 'Пока я понимаю только текст. Напишите, пожалуйста, сообщение 🙂',
+    tour: '🖼 Фото и тур', tour3d: '🏛 3D-тур', similar: '🔎 Похожие дома', mortgage: '💳 Ипотека',
+    again: '🔁 Другой вариант', interior: '🛋 Показать интерьер', realLike: '🏠 Настоящие дома как этот',
+    mortTitle: (t) => `💳 <b>Ипотека: ${t}</b>`, down: 'Первый взнос', term: 'Срок', yrs: 'лет', monthly: 'Платёж в месяц', loan: 'Кредит', rateNote: (r) => `Пример при ${r}% годовых. Агент подберёт лучшее предложение банка.`,
+    sawPhoto: 'Отличное фото! Сейчас посмотрю…', noEyes: 'Сейчас я не могу посмотреть фото. Опишите словами, что вам нравится, и я найду.',
     drawn: '✨ Эскиз вашей идеи от ИИ, это не реальный объект. Подобрать похожие настоящие дома?',
     drawing: '🎨 Рисую… примерно 20 секунд.',
     drawFail: 'Извините, сервис рисования сейчас занят. Попробуйте через минуту.',
@@ -77,6 +85,10 @@ const T = {
     reset: 'Tayyor, boshidan boshlaymiz. Qanday uy qidiryapsiz?',
     error: 'Kechirasiz, xatolik yuz berdi. Bir daqiqadan so‘ng qayta urinib ko‘ring.',
     voice: 'Hozircha faqat matnni tushunaman. Iltimos, xabarni yozing 🙂',
+    tour: '🖼 Rasmlar va tur', tour3d: '🏛 3D tur', similar: '🔎 O‘xshash uylar', mortgage: '💳 Ipoteka',
+    again: '🔁 Boshqa variant', interior: '🛋 Ichkarisini ko‘rsat', realLike: '🏠 Shunga o‘xshash haqiqiy uylar',
+    mortTitle: (t) => `💳 <b>Ipoteka: ${t}</b>`, down: 'Boshlang‘ich to‘lov', term: 'Muddat', yrs: 'yil', monthly: 'Oylik to‘lov', loan: 'Kredit', rateNote: (r) => `Yillik ${r}% bo‘yicha misol. Agentimiz eng yaxshi bank taklifini topadi.`,
+    sawPhoto: 'Zo‘r rasm! Hozir ko‘rib chiqaman…', noEyes: 'Hozir rasmni ko‘ra olmayman. Nima yoqishini so‘z bilan yozing, men topib beraman.',
     drawn: '✨ G‘oyangizning sun’iy intellekt chizgan eskizi, haqiqiy e’lon emas. Shunga o‘xshash haqiqiy uylarni topib beraymi?',
     drawing: '🎨 Chizyapman… taxminan 20 soniya.',
     drawFail: 'Kechirasiz, rasm chizish xizmati hozir band. Bir daqiqadan so‘ng urinib ko‘ring.',
@@ -143,7 +155,8 @@ async function ownerListings() {
       .map((l) => ({
         id: 'o-' + l.id, owner: true, title: l.title, type: l.type, district: l.district, address: l.address,
         price: +l.price || 0, area: +l.area || 0, plot: +l.plot || 0, beds: +l.beds || 0, baths: +l.baths || 0, levels: +l.levels || 0,
-        description: l.desc || '', features: [], photo: abs((l.photos || [])[0]), url: `${SITE()}/#/owner/${l.id}`,
+        description: l.desc || '', features: [], photo: abs((l.photos || [])[0]), photos: (l.photos || []).map(abs),
+        url: `${SITE()}/#/owner/${l.id}`, app: `${SITE()}/?tg=1&owner=${l.id}`, coords: Array.isArray(l.coords) ? l.coords : null,
       }));
     ownerCache = { at: Date.now(), list };
   } catch (e) {
@@ -155,8 +168,9 @@ async function allHomes() {
   const ours = PROPERTIES.map((p) => ({
     id: p.id, title: p.title, type: p.type, district: p.district, price: p.price, area: p.area, plot: p.plot || 0,
     beds: p.beds, baths: p.baths, levels: p.levels, year: p.year, status: p.status, description: p.description,
-    features: p.features || [], featured: !!p.featured, mountains: !!p.model?.mountains,
-    photo: abs(photoUrl(p.photos?.[0] || '', 1200)), url: `${SITE()}/h/${p.id}.html`,
+    features: p.features || [], featured: !!p.featured, mountains: !!p.model?.mountains, coords: p.coords,
+    photo: abs(photoUrl(p.photos?.[0] || '', 1200)), photos: (p.photos || []).map((x) => abs(photoUrl(x, 1280))),
+    url: `${SITE()}/h/${p.id}.html`, app: `${SITE()}/?tg=1&home=${p.id}`, has3d: true,
   }));
   return [...ours, ...(await ownerListings())];
 }
@@ -178,16 +192,84 @@ async function showHome(chat, h, lang) {
     `<b>${usd(h.price)}</b> (≈ ${som(h.price)})\n` +
     `${h.area} m² · ${h.beds} ${t.beds}${h.baths ? ` · ${h.baths} 🛁` : ''}` +
     (h.features.length ? `\n✨ ${esc(h.features.slice(0, 4).join(' · '))}` : '');
-  const reply_markup = { inline_keyboard: [[{ text: t.open, url: h.url }], [{ text: t.want, callback_data: `want:${h.id}`.slice(0, 64) }]] };
+  const reply_markup = {
+    inline_keyboard: [
+      [{ text: t.tour, callback_data: `tour:${h.id}`.slice(0, 64) }, h.has3d ? { text: t.tour3d, web_app: { url: h.app } } : { text: t.open, web_app: { url: h.app } }],
+      [{ text: t.want, callback_data: `want:${h.id}`.slice(0, 64) }],
+    ],
+  };
   const r = h.photo ? await tg('sendPhoto', { chat_id: chat, photo: h.photo, caption, parse_mode: 'HTML', reply_markup }) : { ok: false };
   if (!r.ok) await tg('sendMessage', { chat_id: chat, text: caption, parse_mode: 'HTML', reply_markup, disable_web_page_preview: true });
 }
 
-// ---------------------------------------------------------------- pictures (free: Pollinations; POLLINATIONS_KEY optional for no watermark and higher limits)
-async function draw(chat, lang, prompt) {
+// ---------------------------------------------------------------- a full tour of one home, the mortgage calculator, similar homes
+const MORT = { rate: 16, downs: [20, 30, 50], terms: [10, 15, 20] }; // the same defaults as the site's calculator
+const monthly = (price, down, years, rate = MORT.rate) => {
+  const P = price * (1 - down / 100), i = rate / 1200, n = years * 12;
+  return i ? (P * i) / (1 - (1 + i) ** -n) : P / n;
+};
+async function tour(chat, h, lang) {
   const t = T[lang];
   await tg('sendChatAction', { chat_id: chat, action: 'upload_photo' });
-  const full = `${prompt.slice(0, 600)}. Luxury real estate architectural photography, Tashkent Uzbekistan, golden hour, photorealistic, high detail, no text`;
+  const details =
+    `<b>${esc(h.title)}</b> · ${esc(h.type)} · ${esc(h.district)}\n<b>${usd(h.price)}</b> (≈ ${som(h.price)})\n` +
+    `📐 ${h.area} m²${h.plot ? ` · 🌳 ${h.plot} m²` : ''} · 🛏 ${h.beds} · 🛁 ${h.baths}${h.levels ? ` · 🏢 ${h.levels}` : ''}${h.year ? ` · 📅 ${h.year}` : ''}\n\n` +
+    `${esc(h.description).slice(0, 600)}` +
+    (h.features.length ? `\n\n✨ ${esc(h.features.join(' · ')).slice(0, 300)}` : '');
+  const pics = (h.photos || []).filter(Boolean).slice(0, 10);
+  const r = pics.length > 1
+    ? await tg('sendMediaGroup', { chat_id: chat, media: pics.map((u, i) => ({ type: 'photo', media: u, ...(i === 0 ? { caption: details, parse_mode: 'HTML' } : {}) })) })
+    : { ok: false };
+  if (!r.ok) await say(chat, details.replace(/<\/?b>/g, '**'));
+  if (h.coords) await tg('sendVenue', { chat_id: chat, latitude: h.coords[0], longitude: h.coords[1], title: h.title, address: `${h.district}, Tashkent` });
+  const m = monthly(h.price, 30, 15);
+  await tg('sendMessage', {
+    chat_id: chat, parse_mode: 'HTML',
+    text: `💳 ${t.monthly}: <b>${usd(m)}</b> (${t.down} 30%, ${t.term} 15 ${t.yrs})`,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: t.tour3d, web_app: { url: h.app } }, { text: t.mortgage, callback_data: `mort:${h.id}:30:15`.slice(0, 64) }],
+        [{ text: t.want, callback_data: `want:${h.id}`.slice(0, 64) }, { text: t.similar, callback_data: `sim:${h.id}`.slice(0, 64) }],
+      ],
+    },
+  });
+}
+function mortgageView(h, lang, down, years) {
+  const t = T[lang];
+  const loan = h.price * (1 - down / 100);
+  const text =
+    `${t.mortTitle(esc(h.title))}\n${usd(h.price)}\n\n` +
+    `${t.down}: <b>${down}%</b> = ${usd(h.price - loan)}\n${t.loan}: ${usd(loan)}\n${t.term}: <b>${years} ${t.yrs}</b>\n\n` +
+    `${t.monthly}: <b>${usd(monthly(h.price, down, years))}</b> (≈ ${som(monthly(h.price, down, years))})\n\n<i>${t.rateNote(MORT.rate)}</i>`;
+  const btn = (label, d, y) => ({ text: (d === down && y === years ? '• ' : '') + label, callback_data: `mort:${h.id}:${d}:${y}`.slice(0, 64) });
+  return {
+    text, parse_mode: 'HTML',
+    reply_markup: {
+      inline_keyboard: [
+        MORT.downs.map((d) => btn(`${d}%`, d, years)),
+        MORT.terms.map((y) => btn(`${y} ${t.yrs}`, down, y)),
+        [{ text: t.want, callback_data: `want:${h.id}`.slice(0, 64) }],
+      ],
+    },
+  };
+}
+function similarTo(homes, h) {
+  return homes
+    .filter((x) => x.id !== h.id)
+    .map((x) => ({ x, d: (x.type === h.type ? 0 : 1) + Math.abs(Math.log(x.price / h.price)) * 2 + (x.district === h.district ? -0.3 : 0) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 3)
+    .map((a) => a.x);
+}
+
+// ---------------------------------------------------------------- pictures (free: Pollinations; POLLINATIONS_KEY optional for no watermark and higher limits)
+async function draw(chat, lang, prompt, mode = 'outside') {
+  const t = T[lang];
+  await tg('sendChatAction', { chat_id: chat, action: 'upload_photo' });
+  const style = mode === 'inside'
+    ? 'Luxury interior design photography of the inside of this home: spacious living room, natural light, designer furniture, photorealistic, high detail, no text'
+    : 'Luxury real estate architectural photography, Tashkent Uzbekistan, golden hour, photorealistic, high detail, no text';
+  const full = `${prompt.slice(0, 700)}. ${style}`;
   const seed = Math.floor(Math.random() * 1e6);
   const key = env('POLLINATIONS_KEY');
   const url = key
@@ -203,6 +285,12 @@ async function draw(chat, lang, prompt) {
       const form = new FormData();
       form.append('chat_id', String(chat));
       form.append('caption', t.drawn);
+      form.append('reply_markup', JSON.stringify({
+        inline_keyboard: [
+          [{ text: t.again, callback_data: 'dr:again' }, { text: t.interior, callback_data: 'dr:in' }],
+          [{ text: t.realLike, callback_data: 'dr:find' }],
+        ],
+      }));
       form.append('photo', new Blob([img], { type }), 'dream-home.jpg');
       const up = await fetch(`https://api.telegram.org/bot${env('TELEGRAM_BOT_TOKEN')}/sendPhoto`, { method: 'POST', body: form });
       const j = await up.json().catch(() => ({}));
@@ -292,6 +380,14 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'open_tour',
+      description: 'Send the full tour of one home: all photos as an album, the map pin, the monthly mortgage payment and the 3D tour button.',
+      parameters: { type: 'object', properties: { id: { type: 'string', description: 'Home id from the catalogue' } }, required: ['id'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'draw_picture',
       description: 'Generate and send an AI picture, e.g. of the client’s dream home or an interior idea. Use when the client asks for a picture/drawing/visualization, or to illustrate a dream home that is not in the catalogue.',
       parameters: {
@@ -330,22 +426,31 @@ const TOOLS = [
 
 function systemPrompt(homes, s) {
   const lang = { en: 'English', ru: 'Russian', uz: 'Uzbek (Latin script)' }[s.lang];
-  return `You are the assistant of Oltin Residences, a luxury real-estate agency in Tashkent, Uzbekistan, chatting with a client on Telegram.
-Your job: understand what home the client dreams of and help them find it in the catalogue below, then help them book a viewing or a call with an agent.
+  return `You are Oltin, the private property advisor of Oltin Residences, Tashkent's luxury real-estate house. You chat with clients on Telegram.
+Think of the best luxury agent in the city: warm, confident, a little charming, quick, and genuinely curious about how the client wants to live. You know every home below by heart.
 
-Rules:
-- Always reply in the language of the client's latest message: Uzbek (Latin script), Russian or English (probably ${lang}). If they switch language, switch with them.
-- Be warm, short and concrete: 1-4 sentences, like a good agent on Telegram. No long lists, no headings. Light **bold** is fine.
-- Only recommend homes from the catalogue, and never invent homes, prices or features. Prices are in US dollars; 1 USD ≈ ${UZS_RATE.toLocaleString('en-US')} so'm.
-- When you recommend homes, call show_homes with their ids (best first, at most ${MAX_CARDS}) and write one short sentence about why they fit. Do not repeat the details the cards already show (price, area, bedrooms).
-- If nothing fits exactly, say so honestly and show the closest options. If the request is vague, ask one question (type, budget, area or bedrooms), but if you can already suggest something, do.
-- Don't show the same homes again unless asked; the client has already seen: ${(s.seen || []).join(', ') || 'nothing yet'}.
-- When the client wants a viewing, a call, a price negotiation, a mortgage, or to talk to a person: if you have no phone number, call ask_phone. Once you have their phone, call send_to_agent (with what you know) and tell them an agent will contact them soon.
-- You can draw pictures with draw_picture (e.g. "draw my dream house", "rasm chizib ber", "нарисуй"). Say in one short sentence that it is an AI idea, not a real listing, and offer to find real homes like it.
-- You cannot book exact times yourself: the agent confirms. Do not promise discounts.
-- Only talk about real estate and Oltin; politely steer other topics back.
-${s.contact ? `- The client's phone number: ${s.contact.phone}${s.contact.name ? `, name: ${s.contact.name}` : ''}.` : ''}
-${s.sent ? '- A request has already been sent to the agent for this client; send another only if they ask for something new.' : ''}
+How you talk:
+- Always reply in the language of the client's latest message: Uzbek (Latin script), Russian or English (probably ${lang}). Switch when they switch. Natural, modern, never robotic or overly formal; use their name if you know it.
+- Short like Telegram: 1-4 sentences. An emoji now and then is fine (🏡✨🌿), never a wall of text, no headings or bullet lists. Light **bold** for the one thing that matters.
+- Sell the life, not the square metres: the morning light over the pool, walking kids to school in Yunusabad, weekends by the lake at Charvak, the skyline at night. One vivid detail beats five specs.
+- Be a consultant: understand who will live there, how they spend weekends, what matters (privacy, views, schools, investment). Ask at most ONE short, smart question per message, and only when it really changes what you'd suggest. If you can already suggest something, suggest first and ask after.
+- Compare honestly when useful ("Cascade House is more dramatic, Charvak is calmer and half the price"). Point out the trade-off. Never pressure, never exaggerate.
+
+What you can do (tools):
+- show_homes: send home cards (photo, price, buttons for a full photo tour, a 3D tour inside Telegram and booking). Use it whenever you recommend specific homes, best first, at most ${MAX_CARDS}. Don't repeat what the cards show (price, area, bedrooms); say WHY each fits.
+- open_tour: open the full tour of one home (all photos, map pin, monthly mortgage payment, 3D tour). Use when the client wants to see more of one home, its photos, location or mortgage.
+- draw_picture: draw an AI picture: their dream home, a renovation idea, an interior, the view from a terrace. Write a rich English prompt (architecture style, materials, setting, light). Say it is an AI idea, not a real listing, and offer real homes like it. If the client sent a photo or sketch, base the prompt on what you see in it plus what they asked.
+- ask_phone / send_to_agent: when they want a viewing, a call, to negotiate, a mortgage consultation, or a person. Ask for the phone once (ask_phone), then send_to_agent with a clear summary (who they are, what they want, which homes, when). Then tell them warmly that an agent will call soon.
+
+Photos from the client: describe briefly what you notice that matters (style, size, setting), then either find similar homes in the catalogue (show_homes) or draw their idea (draw_picture), whichever they asked; if unclear, do the most useful one.
+
+Facts and limits:
+- Only recommend homes from the catalogue. Never invent homes, prices, features, discounts or availability. Prices are in US dollars; 1 USD ≈ ${UZS_RATE.toLocaleString('en-US')} so'm.
+- Mortgage example: ${MORT.rate}% a year, 20-50% down, 10-20 years; the agent finds the real bank offer.
+- If nothing fits, say so and show the closest, explaining the gap. Don't show homes again unless asked; already seen: ${(s.seen || []).join(', ') || 'nothing yet'}.
+- You can't fix viewing times yourself; the agent confirms. Stay on real estate, Tashkent life and Oltin; steer other topics back kindly.
+${s.contact ? `- Client's phone: ${s.contact.phone}${s.contact.name ? `, name: ${s.contact.name}` : ''}.` : ''}
+${s.sent ? '- A request was already sent to the agent; send another only for something new.' : ''}
 Site: ${SITE()}
 
 Catalogue (id | title | type | district | price | area | ... ):
@@ -380,11 +485,12 @@ async function ai(messages) {
 }
 
 /** one client message in, the AI's replies and cards out */
-async function converse(chat, from, s, userText) {
+async function converse(chat, from, s, userText, image = null) {
   const homes = await allHomes();
   const byId = new Map(homes.map((h) => [h.id, h]));
-  s.history.push({ role: 'user', content: userText.slice(0, 2000) });
+  s.history.push({ role: 'user', content: (image ? '[sent a photo] ' : '') + userText.slice(0, 2000) });
   const messages = [{ role: 'system', content: systemPrompt(homes, s) }, ...s.history];
+  if (image) messages[messages.length - 1] = { role: 'user', content: [{ type: 'text', text: userText || 'What do you think of this?' }, { type: 'image_url', image_url: { url: image } }] };
   const shown = [];
   let asked = false;
   for (let step = 0; step < 4; step++) {
@@ -409,8 +515,17 @@ async function converse(chat, from, s, userText) {
         shown.push(...ids);
         s.seen = [...new Set([...(s.seen || []), ...ids])].slice(-30);
         result = ids.length ? `shown: ${ids.join(', ')}` : 'no valid ids; use ids from the catalogue';
+      } else if (c.function.name === 'open_tour') {
+        const h = byId.get(args.id);
+        if (h) {
+          await tour(chat, h, s.lang);
+          s.seen = [...new Set([...(s.seen || []), h.id])].slice(-30);
+          shown.push(h.id);
+        }
+        result = h ? 'tour sent' : 'unknown id; use an id from the catalogue';
       } else if (c.function.name === 'draw_picture') {
-        const ok = await draw(chat, s.lang, String(args.prompt || userText));
+        s.lastDraw = String(args.prompt || userText).slice(0, 700);
+        const ok = await draw(chat, s.lang, s.lastDraw);
         result = ok ? 'picture sent to the client' : 'the drawing service failed; the client was told to try again later';
       } else if (c.function.name === 'ask_phone') {
         if (args.home_id && byId.has(args.home_id)) s.want = args.home_id;
@@ -479,6 +594,7 @@ async function offline(chat, from, s, text) {
   if (!learned) {
     const t = text.toLowerCase();
     if (DRAW_WORDS.test(t)) {
+      s.lastDraw = text;
       await say(chat, T[s.lang].drawing);
       await draw(chat, s.lang, text);
       return note('[drew a picture]');
@@ -495,6 +611,7 @@ async function offline(chat, from, s, text) {
     return say(chat, f.huh), note(f.huh);
   }
   if (DRAW_WORDS.test(text)) {
+    s.lastDraw = text;
     await say(chat, T[s.lang].drawing);
     await draw(chat, s.lang, text);
     return note('[drew a picture]');
@@ -515,10 +632,57 @@ async function handle(update) {
     const q = update.callback_query;
     const chat = q.message?.chat?.id;
     await tg('answerCallbackQuery', { callback_query_id: q.id });
-    if (!chat || !String(q.data || '').startsWith('want:')) return;
+    const data = String(q.data || '');
+    if (!chat) return;
     const s = await load(chat);
+    s.history ||= [];
     s.lang ||= langOf(q.from.language_code);
-    s.want = q.data.slice(5);
+    const homes = await allHomes();
+    const home = (id) => homes.find((h) => h.id === id);
+    if (data.startsWith('tour:') && home(data.slice(5))) {
+      const h = home(data.slice(5));
+      await tour(chat, h, s.lang);
+      s.history.push({ role: 'assistant', content: `[client opened the full tour of ${h.id}]` });
+      return save(chat, s);
+    }
+    if (data.startsWith('mort:')) {
+      const [, id, d, y] = data.split(':');
+      const h = home(id);
+      if (!h) return;
+      const view = mortgageView(h, s.lang, +d || 30, +y || 15);
+      const r = q.message?.text?.startsWith('💳 ') && q.message.text.includes('\n')
+        ? await tg('editMessageText', { chat_id: chat, message_id: q.message.message_id, ...view })
+        : { ok: false };
+      if (!r.ok) await tg('sendMessage', { chat_id: chat, ...view });
+      return;
+    }
+    if (data.startsWith('sim:') && home(data.slice(4))) {
+      const list = similarTo(homes, home(data.slice(4)));
+      await say(chat, T[s.lang].similar);
+      for (const h of list) await showHome(chat, h, s.lang);
+      s.seen = [...new Set([...(s.seen || []), ...list.map((h) => h.id)])].slice(-30);
+      s.history.push({ role: 'assistant', content: `[showed similar homes: ${list.map((h) => h.id).join(', ')}]` });
+      return save(chat, s);
+    }
+    if (data.startsWith('dr:')) {
+      const idea = s.lastDraw || 'a modern luxury villa with a pool and mountain views in Tashkent';
+      if (data === 'dr:find') {
+        await tg('sendChatAction', { chat_id: chat, action: 'typing' });
+        const ask = { en: 'Find real homes in the catalogue most like this picture idea: ', ru: 'Найди настоящие дома, больше всего похожие на эту идею: ', uz: 'Shu g‘oyaga eng o‘xshash haqiqiy uylarni top: ' }[s.lang] + idea;
+        try {
+          if (!AIS().length) throw new Error('no AI');
+          await converse(chat, q.from, s, ask);
+        } catch {
+          await offline(chat, q.from, s, idea);
+        }
+        return save(chat, s);
+      }
+      await say(chat, T[s.lang].drawing);
+      await draw(chat, s.lang, idea, data === 'dr:in' ? 'inside' : 'outside');
+      return save(chat, s);
+    }
+    if (!data.startsWith('want:')) return;
+    s.want = data.slice(5);
     if (s.contact?.phone) {
       await sendLead(s, q.from, { phone: s.contact.phone, name: s.contact.name, home_id: s.want });
       await say(chat, T[s.lang].thanks);
@@ -544,6 +708,34 @@ async function handle(update) {
     return save(chat, s);
   }
 
+  // a photo (or an image sent as a file): the AI looks at it
+  const pic = msg.photo?.at(-1) || (msg.document?.mime_type?.startsWith('image/') ? msg.document : null);
+  if (pic) {
+    const caption = (msg.caption || '').trim();
+    s.lang = caption ? detect(caption, s.lang) : s.lang;
+    await say(chat, T[s.lang].sawPhoto);
+    await tg('sendChatAction', { chat_id: chat, action: 'typing' });
+    let image = null;
+    try {
+      const f = await tg('getFile', { file_id: pic.file_id });
+      if (f.ok && (f.result.file_size || 0) < 8e6) {
+        const r = await fetch(`https://api.telegram.org/file/bot${env('TELEGRAM_BOT_TOKEN')}/${f.result.file_path}`);
+        if (r.ok) image = `data:${pic.mime_type || 'image/jpeg'};base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}`;
+      }
+    } catch (e) {
+      console.error('photo download', e.message);
+    }
+    try {
+      if (!image || !AIS().length) throw new Error('cannot see the photo');
+      await converse(chat, from, s, caption, image);
+    } catch (e) {
+      console.error('photo', e.message);
+      if (s.history.at(-1)?.role === 'user') s.history.pop();
+      await say(chat, T[s.lang].noEyes);
+    }
+    return save(chat, s);
+  }
+
   const text = (msg.text || msg.caption || '').trim();
   if (!text) {
     await say(chat, T[s.lang].voice);
@@ -560,6 +752,7 @@ async function handle(update) {
   }
   if (/^\/draw\b/.test(text)) {
     const idea = text.replace(/^\/draw\S*\s*/, '') || 'a modern luxury villa with a pool and mountain views';
+    s.lastDraw = idea;
     await say(chat, T[s.lang].drawing);
     await draw(chat, s.lang, idea);
     return save(chat, s);
@@ -636,9 +829,11 @@ export default async function handler(req, res) {
       const commands = list.map(([command, description]) => ({ command, description }));
       await tg('setMyCommands', lang === 'en' ? { commands } : { commands, language_code: lang });
     }
-    await tg('setMyDescription', { description: 'Oltin Residences — find your dream home in Tashkent. Write in Uzbek, Russian or English.' });
+    await tg('setMyDescription', { description: 'Oltin Residences — your private property advisor in Tashkent. Find your dream home, take 3D tours, see photos and mortgage payments, or have your dream home drawn. Uzbek, Russian or English.' });
+    await tg('setMyShortDescription', { short_description: 'Luxury homes in Tashkent: AI advisor, 3D tours and dream-home drawings.' });
+    const menu = await tg('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Oltin 3D', web_app: { url: `${SITE()}/?tg=1` } } });
     const me = await tg('getMe', {});
-    return reply(res, hook.ok ? 200 : 502, { ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
+    return reply(res, hook.ok ? 200 : 502, { menuButton: menu.ok ? 'Oltin 3D mini app' : menu.description, ai: AIS().map((a) => `${a.name} (${a.model})`).join(' → ') + ' → site finder (no AI)', webhook: hook.ok ? url : hook.description, bot: me.result?.username ? '@' + me.result.username : null, adminChat: env('TELEGRAM_ADMIN_CHAT') ? 'set' : 'NOT SET: client requests will not reach your Telegram' });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'method' });
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return reply(res, 403, { error: 'forbidden' });
