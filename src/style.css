@@ -1,24 +1,26 @@
 :root {
   --z: 1;
-  --paper: #f5f1eb;
-  --paper2: #ece6dd;
-  --ink: #2d2b22;
-  --olive: #2f5240;
-  --green: #1d3b2f;
-  --green2: #2f5240;
-  --sage: #e2e8dc;
-  --clay: #b8643f;
-  --sand: #f1e4cf;
-  --lime: #d4e88a;
-  --muted: #7d786b;
-  --line: rgba(45, 43, 34, 0.14);
-  --card: #fff;
-  --on-ink: #fff;
-  --green-t: var(--green);
-  --hdr-bg: rgba(245, 241, 235, 0.98);
+  /* Tashkent Modernism: the terracotta, Chorsu turquoise and sunflower of the city's 1970s mosaics */
+  --paper: #f3e7d6;
+  --paper2: #ead8bf;
+  --ink: #2a1d14;
+  --olive: #b5532e;
+  --green: #1f6f78;
+  --green2: #2a8a93;
+  --sage: #d6e8e4;
+  --clay: #b5532e;
+  --sand: #efd9bd;
+  --lime: #f2c14e;
+  --muted: #7a6553;
+  --line: rgba(42, 29, 20, 0.16);
+  --card: #fbf4ea;
+  --on-ink: #fbf4ea;
+  --green-t: #1f6f78;
+  --hdr-bg: rgba(243, 231, 214, 0.97);
+  --pattern: rgba(181, 83, 46, 0.055);
   color-scheme: light;
-  --sans: 'Inter Tight', 'Helvetica Neue', Arial, sans-serif;
-  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --serif: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   --pad: clamp(20px, 3.2vw, 48px);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1399,27 +1401,33 @@ body.lc-open .helpdesk { opacity: 0; pointer-events: none; }
 }
 
 /* ================= night mode (the moon button in the header; saved in this browser) ================= */
+/* night: Plum Noir (Pinterest Palette 2026), deep plum with persimmon and soft gold */
 html[data-theme='night'] {
   color-scheme: dark;
-  --paper: #101311;
-  --paper2: #171b18;
-  --card: #1c211d;
-  --ink: #ebe5da;
-  --muted: #a39e92;
-  --line: rgba(235, 229, 218, 0.14);
-  --sage: #1f2b24;
-  --sand: #26211a;
-  --olive: #9cc3a8;
-  --green: #24493a;
-  --green2: #3f6d56;
-  --green-t: #a8d0b3;
-  --on-ink: #101311;
-  --hdr-bg: rgba(16, 19, 17, 0.97);
+  --paper: #1c1016;
+  --paper2: #26161e;
+  --card: #2e1b25;
+  --ink: #f3e6dc;
+  --muted: #b9a39c;
+  --line: rgba(243, 230, 220, 0.14);
+  --sage: #3a2230;
+  --sand: #3a2420;
+  --olive: #ff8a5c;
+  --clay: #ff5c34;
+  --lime: #e8c07a;
+  --green: #351e28;
+  --green2: #5a2f42;
+  --green-t: #ff9a70;
+  --on-ink: #1c1016;
+  --hdr-bg: rgba(28, 16, 22, 0.96);
+  --pattern: rgba(232, 192, 122, 0.07);
 }
+html[data-theme='night'] .btn-green { background: #ff5c34; color: #1c1016; --lq: #e8c07a; }
+html[data-theme='night'] .why-promise { background: #351e28; }
 /* things that sit on photos or the 3D views keep their light look */
 html[data-theme='night'] :is(.tag, .fav-btn, .btn-white, .btn-glass, .btn-outline-light, .pin, .media-tabs, .v-ctrl, .v-map, .lv-mode, .lv-btns, .walk-hud, .timebar, .pick-go, .thumb [data-cover], .brochure, .lc-modal) {
-  --paper: #f5f1eb; --paper2: #ece6dd; --card: #fff; --ink: #2d2b22; --muted: #7d786b; --line: rgba(45, 43, 34, 0.14);
-  --sage: #e2e8dc; --olive: #2f5240; --green: #1d3b2f; --green-t: #1d3b2f; --on-ink: #fff;
+  --paper: #f3e7d6; --paper2: #ead8bf; --card: #fbf4ea; --ink: #2a1d14; --muted: #7a6553; --line: rgba(42, 29, 20, 0.16);
+  --sage: #d6e8e4; --olive: #b5532e; --clay: #b5532e; --lime: #f2c14e; --green: #1f6f78; --green-t: #1f6f78; --on-ink: #fbf4ea;
 }
 html[data-theme='night'] .drop { border-color: rgba(235, 229, 218, 0.28); }
 html[data-theme='night'] img { filter: brightness(0.94); }
@@ -1559,3 +1567,24 @@ html { -webkit-tap-highlight-color: transparent; }
   .btn::after { background-size: 100% 100%; transition: opacity 0.3s; }
   .btn:hover::after { opacity: 0.85; }
 }
+
+/* ================= Tashkent Modernism: bold headings, mosaic colours and panjara screens ================= */
+h2 { font-weight: 800; letter-spacing: -0.03em; }
+h2 em { font-family: var(--sans); font-style: normal; font-weight: 400; letter-spacing: -0.02em; color: var(--clay); }
+.band { background-color: var(--clay); background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 10px, transparent 10px 20px); }
+.band b { color: var(--lime); font-family: var(--sans); font-style: normal; font-weight: 800; }
+html[data-theme='night'] .band { background-color: #351e28; }
+.ftr, .why-promise { background-color: var(--green); }
+/* panjara: the patterned concrete screens of Tashkent's 1970s buildings, drawn very faintly behind some sections */
+#process, #why3d, .ftr, .help {
+  background-image: radial-gradient(circle at 50% 50%, transparent 9px, var(--pattern) 10px, var(--pattern) 12px, transparent 13px),
+    linear-gradient(45deg, transparent 47%, var(--pattern) 48%, var(--pattern) 52%, transparent 53%),
+    linear-gradient(-45deg, transparent 47%, var(--pattern) 48%, var(--pattern) 52%, transparent 53%);
+  background-size: 44px 44px;
+}
+.ftr { --pattern: rgba(255, 255, 255, 0.06); }
+.steps span, .why-card span { font-family: var(--sans); font-style: normal; font-weight: 800; }
+
+/* floor plans follow the theme (they were always light, so the night text vanished) */
+.fp-svg { background: var(--card); }
+.fp-room rect { fill: var(--card); }
