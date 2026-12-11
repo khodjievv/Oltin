@@ -317,10 +317,43 @@ function initAreas() {
 }
 
 // ---------- help / administration ----------
+// Opens the Oltin bot straight in the Telegram app:
+//  - inside Telegram (the site opened as the bot's Mini App): Telegram's own call, so it never leaves to a web page
+//  - on a phone: the tg:// address opens the app directly; if Telegram is not installed, t.me opens after a moment
+//    (it offers to install Telegram or open the web version)
+//  - on a computer: t.me in a new tab, which opens Telegram Desktop or Telegram Web
+function openTelegram(e) {
+  const url = CONTACT.telegram;
+  const name = (url.match(/t\.me\/([\w]{4,})/) || [])[1];
+  if (!name) return; // no bot set: leave the link alone
+  const tg = window.Telegram?.WebApp;
+  if (tg?.initData) {
+    e.preventDefault();
+    try {
+      tg.openTelegramLink(url);
+      return;
+    } catch {}
+  }
+  if (!PHONE) return; // computers: the normal link in a new tab
+  e.preventDefault();
+  let left = false;
+  const gone = () => (left = true);
+  addEventListener('pagehide', gone, { once: true });
+  addEventListener('blur', gone, { once: true });
+  document.addEventListener('visibilitychange', () => document.hidden && gone(), { once: true });
+  location.href = `tg://resolve?domain=${name}`;
+  setTimeout(() => {
+    removeEventListener('blur', gone);
+    if (!left && !document.hidden) location.href = url; // the app did not open: the t.me page helps from there
+  }, 1500);
+}
 function initHelp() {
   const tel = 'tel:' + CONTACT.phone.replace(/[^+\d]/g, '');
   for (const id of ['#callBtn', '#hdCall']) $(id).href = tel;
-  for (const id of ['#tgBtn', '#hdTg']) $(id).href = CONTACT.telegram;
+  for (const id of ['#tgBtn', '#hdTg']) {
+    $(id).href = CONTACT.telegram;
+    $(id).addEventListener('click', openTelegram);
+  }
   for (const id of ['#waBtn', '#hdWa']) $(id).href = CONTACT.whatsapp;
   $('#helpPhone').textContent = $('#hdPhone').textContent = CONTACT.phone;
   $('#ftrPhone').innerHTML = `<a href="${tel}">${esc(CONTACT.phone)}</a>`;

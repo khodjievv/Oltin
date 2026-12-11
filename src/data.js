@@ -312,7 +312,7 @@ PROPERTIES.forEach((p) => (p.photos = PHOTOS[p.id] || []));
 // Administration / help desk. Replace with the real numbers before going live.
 export const CONTACT = {
   phone: '+998 71 200 00 00',
-  telegram: 'https://t.me/',
+  telegram: 'https://t.me/OltinAssistantBot', // the Oltin assistant bot; the Help button opens it
   whatsapp: 'https://wa.me/',
   email: 'help@example.com',
   hours: 'Every day, 8:00 – 23:00 · urgent line 24/7',
