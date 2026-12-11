@@ -215,8 +215,30 @@ function ppmHTML(p) {
   const diff = Math.round(((per(p) - ref) / ref) * 100);
   const bars = [[t('ppm.this'), per(p), 'me'], ...(dist ? [[t('ppm.avg', { d: tDistrict(p.district) }), dist, '']] : []), [t('ppm.city'), city, '']];
   const max = Math.max(...bars.map((b) => b[1]));
-  const verdict = Math.abs(diff) < 4 ? t('ppm.same', { d: refName }) : t(diff > 0 ? 'ppm.above' : 'ppm.below', { n: Math.abs(diff), d: refName });
-  return `<div class="ppm"><p class="ppm-v">${verdict}</p>${bars.map(([l, v, c]) => `<div class="ppm-row ${c}"><span>${esc(l)}</span><i style="--w:${(v / max) * 100}%"></i><b>${ctx.fmt(Math.round(v))}</b></div>`).join('')}</div>`;
+  const verdict = Math.abs(diff) < 4 ? t('ppm.same', { d: refName }) : t(diff > 0 ? 'ppm.above' : 'ppm.below', { n: `<span data-count="${Math.abs(diff)}">${Math.abs(diff)}</span>`, d: refName });
+  return `<div class="ppm"><p class="ppm-v">${verdict}</p>${bars.map(([l, v, c]) => `<div class="ppm-row ${c}"><span>${esc(l)}</span><i style="--w:${(v / max) * 100}%"></i><b data-count="${Math.round(v)}" data-money>${ctx.fmt(Math.round(v))}</b></div>`).join('')}</div>`;
+}
+/** the price block counts up from $0 and its bars grow, the first time it scrolls into view */
+function animatePPM(root) {
+  const box = root.querySelector('.ppm');
+  if (!box || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const els = [...box.querySelectorAll('[data-count]')];
+  const show = (e) => els.forEach((el) => (el.textContent = el.hasAttribute('data-money') ? ctx.fmt(Math.round(+el.dataset.count * e)) : String(Math.round(+el.dataset.count * e))));
+  box.classList.add('anim');
+  show(0);
+  const io = new IntersectionObserver(([en]) => {
+    if (!en.isIntersecting) return;
+    io.disconnect();
+    box.classList.add('go');
+    const t0 = performance.now(), D = 1600;
+    const tick = (now) => {
+      const k = Math.min(1, (now - t0) / D);
+      show(1 - (1 - k) ** 3);
+      if (k < 1 && box.isConnected) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, { threshold: 0.35 });
+  io.observe(box);
 }
 
 // ---------- pages ----------
@@ -295,6 +317,7 @@ const PAGES = {
       if (FLY_VIDEOS[p.id]) pageVideo($('#sceneHost', view), FLY_VIDEOS[p.id]);
       ctx.renderInfo(p, $('#pageInfo', view), { page: true });
       bindFloorPlan();
+      animatePPM(view);
       slotPicker($('#slots', view), p.id);
       $('[data-brochure]', view).addEventListener('click', () => openBrochure(p));
       $('[data-jump]', view).addEventListener('click', (e) => (e.preventDefault(), $('#book', view).scrollIntoView({ behavior: 'smooth' })));

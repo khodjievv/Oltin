@@ -1534,3 +1534,28 @@ html { -webkit-tap-highlight-color: transparent; }
 .walk-hud.playing .wh-bar-prog { opacity: 1; }
 .wh-bar-prog i { display: block; height: 100%; background: #d4e88a; transform-origin: left; transform: scaleX(var(--wh-k, 0)); }
 @media (prefers-reduced-motion: reduce) { .fp-svg.fp-in-up, .fp-svg.fp-in-down { animation: none; } }
+
+/* ---------- price per m²: bars grow from the left (the block counts up in pages.js) ---------- */
+.ppm-row:not(.me) i::after { background: var(--olive); filter: none; opacity: 0.7; }
+.ppm.anim .ppm-row i::after { transform-origin: left; transform: scaleX(0); transition: transform 1.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ppm.anim.go .ppm-row i::after { transform: scaleX(1); }
+.ppm.anim.go .ppm-row:nth-child(3) i::after { transition-delay: 0.12s; }
+.ppm.anim.go .ppm-row:nth-child(4) i::after { transition-delay: 0.24s; }
+.ppm-row b, .ppm-v span { font-variant-numeric: tabular-nums; }
+
+/* ================= liquid-glass buttons: round pills with a glassy shine; the gold liquid still rises on hover ================= */
+.btn.btn { border-radius: 999px; }
+.btn::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 40%, rgba(255, 255, 255, 0) 56%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 1px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+/* see-through buttons get a soft tint so the glass reads on the page */
+.btn-ghost, .btn-line { background-color: color-mix(in srgb, var(--card) 45%, transparent); box-shadow: 0 6px 16px -12px rgba(0, 0, 0, 0.45); }
+.btn-green, .btn-dark, .btn-lime, .btn-white { box-shadow: 0 10px 22px -14px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.28); }
+/* a glint slides across the glass when you point at it */
+.btn > .glint { display: none; }
+@media (hover: hover) {
+  .btn::after { background-size: 100% 100%; transition: opacity 0.3s; }
+  .btn:hover::after { opacity: 0.85; }
+}
