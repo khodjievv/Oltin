@@ -1588,3 +1588,17 @@ html[data-theme='night'] .band { background-color: #351e28; }
 /* floor plans follow the theme (they were always light, so the night text vanished) */
 .fp-svg { background: var(--card); }
 .fp-room rect { fill: var(--card); }
+
+/* ---------- rolling clock digits ---------- */
+.roll { display: inline-flex; font-variant-numeric: tabular-nums; }
+.roll-c { position: relative; display: inline-block; overflow: hidden; height: 1.15em; line-height: 1.15em; vertical-align: bottom; }
+.roll-c > span { display: block; }
+.roll-c > span + span { position: absolute; left: 0; top: 0; }
+.roll-in-up { animation: rollInUp 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roll-out-up { animation: rollOutUp 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roll-in-down { animation: rollInDown 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roll-out-down { animation: rollOutDown 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes rollInUp { from { transform: translateY(100%); opacity: 0; } }
+@keyframes rollOutUp { to { transform: translateY(-100%); opacity: 0; } }
+@keyframes rollInDown { from { transform: translateY(-100%); opacity: 0; } }
+@keyframes rollOutDown { to { transform: translateY(100%); opacity: 0; } }

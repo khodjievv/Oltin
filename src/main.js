@@ -8,6 +8,7 @@ import { runIntro, buildSVG, initBuild, slotPicker, sendRequest } from './extras
 import { t, tl, tDistrict, tArea, homes, fromPrice, applyStatic, setLang, onLangChange, getLang } from './i18n.js';
 import { initAccount, onLangAccount } from './account.js';
 import { initButtonFx } from './fx-buttons.js';
+import { rollText } from './roll.js';
 // phones and tablets get lighter scroll effects
 const PHONE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 
@@ -245,7 +246,7 @@ const tr = t;
 const timebars = [];
 function bindTimebar(stage, input, clockEl, phaseEl) {
   const show = (t) => {
-    clockEl.textContent = stage.clockLabel(t);
+    rollText(clockEl, stage.clockLabel(t));
     phaseEl.textContent = tr('phase.' + stage.phaseLabel(t));
     if (document.activeElement !== input) input.value = t;
   };

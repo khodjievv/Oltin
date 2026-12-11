@@ -3,6 +3,7 @@
 // with a day-to-night slider. "Book a viewing" hands the client back to the bot.
 import './app.css';
 import { PROPERTIES, UZS_RATE, photoUrl } from './data.js';
+import { rollText } from './roll.js';
 
 const BOT = 'OltinAssistantBot';
 const TG = window.Telegram?.WebApp;
@@ -157,7 +158,7 @@ lvBox.addEventListener('click', (e) => {
   if (b) showLevel(+b.dataset.lv);
 });
 function showTime(t) {
-  $('#v3clock').textContent = stage.clockLabel(t);
+  rollText($('#v3clock'), stage.clockLabel(t));
   $('#v3phase').textContent = L.phase[stage.phaseLabel(t)] || stage.phaseLabel(t);
   if (document.activeElement !== $('#v3tod')) $('#v3tod').value = t;
 }
