@@ -1577,3 +1577,18 @@ html { -webkit-tap-highlight-color: transparent; }
 /* floor plans follow the theme (they were always light, so the night text vanished) */
 .fp-svg { background: var(--card); }
 .fp-room rect { fill: var(--card); }
+
+/* ---------- the Oltin wordmark: engraved Roman capitals in brushed gold, with a fine Tashkent line under it ---------- */
+.logo-word { position: relative; display: inline-flex; flex-direction: column; align-items: center; font-family: 'Cinzel', 'Trajan Pro', Georgia, serif; font-style: normal; font-weight: 600; font-size: 0.98em; letter-spacing: 0.3em; margin-right: -0.3em; text-transform: uppercase; line-height: 1;
+  background: linear-gradient(100deg, #9c7430 0%, #e9d08f 28%, #fff4d6 42%, #c9a046 58%, #f1dc9e 78%, #a57b32 100%); background-size: 220% 100%; background-position: 0% 0; -webkit-background-clip: text; background-clip: text; color: transparent; transition: background-position 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.logo-word small { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-family: var(--sans); font-size: 0.26em; font-weight: 500; letter-spacing: 0.5em; margin-right: -0.5em; color: currentColor; opacity: 0.85; }
+.logo-word small::before, .logo-word small::after { content: ''; width: 14px; height: 1px; background: linear-gradient(90deg, transparent, #c9a046); }
+.logo-word small::after { transform: scaleX(-1); }
+.logo:hover .logo-word { background-position: 100% 0; }
+.logo .mono { color: #c9a046; }
+.hdr.solid .logo-word, body.plain .hdr .logo-word { background-image: linear-gradient(100deg, #7a5a22 0%, #c49a45 30%, #8a6526 50%, #b8903f 75%, #6e5020 100%); }
+.hdr.solid .logo .mono, body.plain .hdr .logo .mono { color: #9a7533; }
+.logo-word small { -webkit-text-fill-color: #c9a046; }
+.hdr.solid .logo-word small, body.plain .hdr .logo-word small { -webkit-text-fill-color: #8a6526; }
+.logo .mono { width: 30px; height: 30px; }
+.ftr .logo .mono { width: 40px; height: 40px; }
