@@ -15,8 +15,9 @@ const PHONE = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
 // the 3D engine (three.js + scanned assets) is only downloaded when someone opens a 3D tour
 let engine;
 const loadEngine = () =>
-  (engine ??= Promise.all([import('./engine/stage.js'), import('./engine/signature.js'), import('./models.js'), import('./engine/decor.js'), import('./engine/interior.js'), import('./engine/walk.js')]).then(([a, b, c, d, e, w]) => ({
+  (engine ??= Promise.all([import('./engine/stage.js'), import('./engine/signature.js'), import('./models.js'), import('./engine/decor.js'), import('./engine/interior.js'), import('./engine/walk.js'), import('./engine/dollhouse.js')]).then(([a, b, c, d, e, w, dh]) => ({
     Walk: w.Walk,
+    Dollhouse: dh.Dollhouse,
     decorate: d.decorate,
     buildInside: e.buildInside,
     Stage: a.Stage,
@@ -509,6 +510,7 @@ function setTab(t) {
       mStage.modelFor = key;
       mStage.walk?.dispose();
       mStage.walk = null;
+      mStage.dh?.hide();
       mStage.setModel(model3D(mStage.E, current, t));
       mStage.ready.then(() => setTimeout(() => $('#mLoading').classList.add('done'), 300));
     }
@@ -523,6 +525,7 @@ function renderLevels() {
   const el = $('#vLevels');
   const F = mStage?.model?.userData.inside;
   if (tab !== 'inside' || !F) {
+    mStage?.dh?.hide();
     mStage?.walk?.stop();
     $('#pane3d').classList.remove('is-walk');
     return void (el.hidden = true);
@@ -546,6 +549,7 @@ function setInMode(m) {
   if (hint) hint.textContent = t(m === 'walk' ? 'in.walkHint' : 'in.hint');
   $('#pane3d').classList.toggle('is-walk', m === 'walk');
   if (m === 'walk') {
+    mStage.dh?.hide();
     mStage.walk.start();
     markLevel(0);
     if (autoTour) {
@@ -570,6 +574,17 @@ function showLevel(i) {
   f.radius = F.planR;
   mStage.focus = f;
   mStage.frame();
+  // the dollhouse: walls cut low, a card on every room with its lights, and "Walk in"
+  mStage.dh ??= new mStage.E.Dollhouse(mStage, $('#pane3d'), {
+    t,
+    onWalk: (room) => {
+      setInMode('walk');
+      const k = mStage.walk.stops.findIndex((s) => s.room === room);
+      if (k >= 0) mStage.walk.jump(k);
+    },
+  });
+  F.levels[i].labels.forEach((s) => (s.visible = false));
+  mStage.dh.show(i);
 }
 $('#vLevels').addEventListener('click', (e) => {
   const m = e.target.closest('[data-mode]');

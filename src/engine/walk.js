@@ -204,6 +204,8 @@ export class Walk {
     this.autoplay(false);
     this.on = false;
     this.fly = null;
+    this.fade.style.opacity = '';
+    this.fade.style.transition = '';
     if (this.stage.controls) this.stage.controls.enabled = true;
     this.cam.rotation.order = 'XYZ';
     if (this._fov) {
