@@ -1624,3 +1624,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .dh-card.small .dh-acts { margin-top: 4px; gap: 4px; }
 .dh-card.small .dh-acts button { height: 22px; padding: 0 7px; font-size: 0; }
 .dh-card.small .dh-go::after { content: '→'; font-size: 12px; }
+
+/* floors switch with a quick fade of the room cards while the camera glides */
+.dh-layer .dh-card { transition: opacity 0.3s; }
+.dh-layer.switching .dh-card { opacity: 0 !important; }

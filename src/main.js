@@ -573,7 +573,7 @@ function showLevel(i) {
   f.center.y = F.Y0 + F.levels[i].y + 1;
   f.radius = F.planR;
   mStage.focus = f;
-  mStage.frame();
+  if (!mStage.dh?.on) mStage.frame();
   // the dollhouse: walls cut low, a card on every room with its lights, and "Walk in"
   mStage.dh ??= new mStage.E.Dollhouse(mStage, $('#pane3d'), {
     t,
