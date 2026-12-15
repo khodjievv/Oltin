@@ -44,12 +44,23 @@ export class Dollhouse {
     S.renderer.localClippingEnabled = true;
     this.plane.constant = F.Y0 + L.y + CUT;
     this._clip(true);
-    // a higher, three-quarter camera, like looking into a doll's house
-    const ud = S.model.userData;
-    const dir = ud.dir;
-    ud.dir = [0.75, 1.35, 1.0];
+    // a higher, three-quarter camera, like looking into a doll's house (set here, so homes with a fixed outside view get it too)
     S.frame();
-    ud.dir = dir;
+    const cam = S.camera, c = new THREE.Vector3(0, F.Y0 + L.y + 0.6, 0);
+    const vfov = (cam.fov * Math.PI) / 180, hfov = 2 * Math.atan(Math.tan(vfov / 2) * cam.aspect);
+    const dist = (F.planR * 1.05) / Math.sin(Math.min(vfov, hfov) / 2);
+    cam.position.copy(c).addScaledVector(new THREE.Vector3(0.62, 1.25, 0.95).normalize(), dist);
+    cam.lookAt(c);
+    cam.near = Math.max(0.1, dist / 400);
+    cam.updateProjectionMatrix();
+    if (S.controls) {
+      S.controls.target.copy(c);
+      S.controls.maxDistance = dist * 2.2;
+      S.controls.minDistance = F.planR * 0.4;
+      S.controls.update();
+    }
+    S.target = c.clone();
+    S.home = { pos: cam.position.clone(), target: c.clone() };
     this._rooms(F, L, li);
     this.layer.hidden = this.bar.hidden = false;
     this._paintBar();
@@ -117,7 +128,7 @@ export class Dollhouse {
     });
     this.layer.innerHTML = this.rooms
       .map(
-        (o) => `<div class="dh-card" data-i="${o.idx}">
+        (o) => `<div class="dh-card${this.rooms.length > 6 ? ' small' : ''}" data-i="${o.idx}">
           <b>${o.r.name}</b><span>${o.r.m2} m² · ${o.temp}°C</span>
           <div class="dh-acts"><button type="button" class="dh-light" data-light="${o.idx}" aria-pressed="false" aria-label="${this.t('dh.lights')}"><i></i>${this.t('dh.lights')}</button>${o.r.k === 'wc' ? '' : `<button type="button" class="dh-go" data-walk="${o.idx}">${this.t('dh.walk')} →</button>`}</div>
         </div>`,

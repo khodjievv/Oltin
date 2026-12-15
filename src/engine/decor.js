@@ -3,7 +3,7 @@
 //   parking: [[x, z, rotY], ...]   noGrass: [[x0, z0, x1, z1], ...]   grassRing: [r0, r1]   lawn: true
 import * as THREE from 'three';
 import { pbrMat } from './assets.js';
-import { ground, fixture } from './geo.js';
+import { ground, fixture, mergeStatic } from './geo.js';
 import { garage, fountain, gardenLamp } from './furniture.js';
 import { neighbourhood } from './neighbourhood.js';
 
@@ -277,6 +277,10 @@ export function decorate(model, kind, id = '', { street = false } = {}) {
 
   const sky = clouds(deco);
   deco.traverse((o) => o.isLight && (o.intensity = 0));
+  // the garden, street and neighbours never move: merge them per material (the clouds keep turning, so they stay apart)
+  const keep = new Set();
+  sky.traverse((o) => keep.add(o));
+  mergeStatic(deco, keep);
   model.add(deco);
   const prev = u.update;
   u.update = (dt, t) => {

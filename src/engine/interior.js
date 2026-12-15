@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { roomsFor, layout } from '../extras.js';
 import { t } from '../i18n.js';
-import { boxGeo, fixture, plant } from './geo.js';
+import { boxGeo, fixture, plant, mergeStatic } from './geo.js';
 import { pbrMat } from './assets.js';
 import { FM, furnishRoom, rugMat, curtains } from './furniture.js';
 
@@ -87,6 +87,7 @@ export function buildFloors(p, o = {}) {
   let door = null, stair = null;
   plan.forEach((rooms, l) => {
     const lg = new THREE.Group();
+    lg.userData.levelRoot = true;
     const y = l * (h + 0.3);
     const cells = layout(rooms, W, D);
     const n = {};
@@ -375,6 +376,8 @@ export function buildInside(p) {
   const Wt = Math.sqrt(per * th.ratio);
   const F = buildFloors(p, { fx, ceilings: true, h: 3.5, W: Wt, D: per / Wt });
   applyTheme(F.group, th);
+  // thousands of walls, panels, shelves and frames become a few dozen meshes: far fewer draw calls, much smoother
+  for (const L of F.levels) mergeStatic(L.group, new Set([...L.ceil, ...L.floors]));
   F.theme = th.name;
   const g = new THREE.Group();
   const M = FM();

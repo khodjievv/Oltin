@@ -415,13 +415,25 @@ export class Stage {
               mat.roughness = 0.9;
               mat.metalness = 0;
             }
-            const im = new THREE.InstancedMesh(part.geometry, mat, list.length);
-            list.forEach((slot, i) => im.setMatrixAt(i, m4.copy(inv).multiply(slot.matrixWorld).multiply(part.matrix)));
-            im.castShadow = !NO_SHADOW.has(id);
-            im.receiveShadow = true;
-            im.userData.shared = true;
-            im.computeBoundingSphere();
-            model.add(im);
+            // copies inside a level of a home go into that level, so hiding a floor (plan / dollhouse) hides its furniture too
+            const byRoot = new Map();
+            for (const slot of list) {
+              let r = slot.parent;
+              while (r && r !== model && !r.userData.levelRoot) r = r.parent;
+              const root = r && r !== model ? r : model;
+              if (!byRoot.has(root)) byRoot.set(root, []);
+              byRoot.get(root).push(slot);
+            }
+            for (const [root, slots] of byRoot) {
+              const rinv = root === model ? inv : root.matrixWorld.clone().invert();
+              const im = new THREE.InstancedMesh(part.geometry, mat, slots.length);
+              slots.forEach((slot, i) => im.setMatrixAt(i, m4.copy(rinv).multiply(slot.matrixWorld).multiply(part.matrix)));
+              im.castShadow = !NO_SHADOW.has(id);
+              im.receiveShadow = true;
+              im.userData.shared = true;
+              im.computeBoundingSphere();
+              root.add(im);
+            }
             this.renderer.shadowMap.needsUpdate = true;
           }
         })

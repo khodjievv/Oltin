@@ -495,7 +495,7 @@ function setTab(t) {
         if (mStage) return;
         mStage = new E.Stage($('#modalCanvas'), { mode: 'orbit', tod: 0.3, auto: false, sunAzimuth: 2.6, maxPixelRatio: PHONE ? 1.25 : 1.5 });
         mStage.E = E;
-        if (import.meta.env.DEV) window.__mStage = mStage;
+        if (import.meta.env.DEV || /[?&]debug3d\b/.test(location.search)) window.__mStage = mStage;
         bindTimebar(mStage, $('#mTod'), $('#mClock'), $('#mPhase'));
         bindViewerCtrl();
         if (tab !== 'photos' && current) setTab(tab);
