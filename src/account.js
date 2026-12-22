@@ -15,6 +15,9 @@ const TYPES = ['Villa', 'Mansion', 'Penthouse', 'Apartment', 'Townhouse'];
 const DISTRICTS = [...new Set(PROPERTIES.map((p) => p.district))].sort();
 const DAY = 864e5;
 
+// an owner's photo that no longer loads leaves a clean empty frame, not a broken-picture icon
+document.addEventListener('error', (e) => { if (e.target.matches?.('.own-ph img, .own-main, .own-strip img, .my-row img')) e.target.style.visibility = 'hidden'; }, true);
+
 const planName = (k) => t('plan.' + k);
 // every amount is written 1,000,000; plans and balances are kept in so'm and shown in the visitor's currency
 const group = (n) => new Intl.NumberFormat('en-US').format(Math.round(n));

@@ -11,7 +11,7 @@ import { fixture } from './geo.js';
 
 // One location (Qwantani, Poly Haven) photographed at four times of day.
 export const PHASES = [
-  { id: 'qwantani_late_afternoon_puresky', label: 'Afternoon', clock: [16, 30], sky: 0.9, sun: 16, sunColor: '#fff1de', exp: 0.72, bloom: 0.12 },
+  { id: 'qwantani_late_afternoon_puresky', label: 'Afternoon', clock: [16, 30], sky: 0.9, sun: 16, sunColor: '#fff1de', exp: 0.72, bloom: 0.05 },
   { id: 'qwantani_sunset_puresky', label: 'Sunset', clock: [19, 5], sky: 0.75, sun: 13, sunColor: '#ffb27a', exp: 0.78, bloom: 0.2 },
   { id: 'qwantani_dusk_2_puresky', label: 'Dusk', clock: [19, 45], sky: 0.3, sun: 0.0, sunColor: '#ff9a6a', exp: 0.92, bloom: 0.22 },
   { id: 'qwantani_night_puresky', label: 'Night', clock: [22, 40], sky: 0.12, sun: 1.1, sunColor: '#9fb2ff', exp: 1.08, bloom: 0.3 },
@@ -139,6 +139,9 @@ export class Stage {
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(s, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.2, 0.5, 2.6);
+    // cap very bright pixels, so facing the sun gives a glow and not a white screen
+    const hp = this.bloom.materialHighPassFilter;
+    hp.fragmentShader = hp.fragmentShader.replace('mix( outputColor, texel, alpha )', 'mix( outputColor, vec4( min( texel.rgb, vec3( 4.0 ) ), texel.a ), alpha )');
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
@@ -595,10 +598,10 @@ export class Stage {
   }
   tick() {
     let raw = this.clock.getDelta();
-    const idle = this.opts.mode === 'orbit' && performance.now() - (this.lastInput || 0) > 1500;
+    const idle = this.opts.mode === 'orbit' && !this.walk?.on && performance.now() - (this.lastInput || 0) > 1500;
     if (idle) {
       this._acc = (this._acc || 0) + raw;
-      if (this._acc < 1 / 30) return;
+      if (this._acc < 1 / 30 - 0.004) return; // a little under 1/30, or a 60 Hz screen drops to 20 pictures a second
       raw = this._acc;
     }
     this._acc = 0;
